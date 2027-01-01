@@ -123,6 +123,13 @@ test('a large card says its step, what happens now and for how long', () => {
   assert.equal(workLabel('Merged', cases[10][0]), 'Merged, merged 5 minutes ago')
 })
 
+test('a large card of a fix in CI says what happens next and what it was', () => {
+  const held = { since: ago(14 * 60 + 8), fixedAt: ago(8), kind: 'findings', reason: '1 blocking review finding' }
+  const s = said('running', { work: { state: 'waiting', wait: { kind: 'ci', since: ago(8), started: true }, held }, facts: { runs: 2, ci: 'Running' } }, { pipelines: [{ jobs: { pipelineID: 9, passed: 1, running: 4, waiting: 6 } }] })
+  assert.deepEqual([s.at, s.title, s.says, s.time], ['ci', 'CI', 'Fixed, 1 of 11 jobs done', ''])
+  assert.deepEqual(s.details.slice(0, 2).map((d) => d.text), ['Merges by itself when green', 'Was held for 14h: 1 blocking review finding'])
+})
+
 test('a large card leaves out a step that does not come, and keeps one nobody knows', () => {
   const keys = (s) => s.steps.map((x) => x.key).join(' ')
   assert.equal(keys(said('running', { work: run(), facts: { runs: 1 } })), 'write review ci merge')

@@ -440,9 +440,12 @@ func mergeProblems(rows []store.Problem, live map[int64]ProblemView) []ProblemVi
 // a question about it is open or an owner does the fix by hand, acting while the operator runs an accepted
 // action on it or an automatic way out is under way, pilot while the pilot
 // runs, else waiting (the ways out are the owner's). A problem the operator
-// has not handed over does not wait for an owner: it is acting. One an owner
-// left is theirs.
+// has not handed over does not wait for an owner: it is acting, and so is one
+// whose fix is in CI. One an owner left is theirs.
 func problemStatus(st, coord *aiv1.AgentTask, iid int64) ProblemStatus {
+	if problem.OnItsWay(st, iid) {
+		return ProblemActing
+	}
 	waiting := ProblemWaiting
 	if e := recordedProblem(st, iid); e != nil && e.HandedOverAt == nil && !e.LeftByOwner {
 		waiting = ProblemActing

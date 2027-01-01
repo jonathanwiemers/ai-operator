@@ -35,6 +35,9 @@ export function jobsTogether(pipelines: MapPipelineJobs[] = []): CIJobs | undefi
   return out
 }
 
+// jobsDone is how many jobs are over, however they ended, as the server counts them.
+export const jobsDone = (jobs?: CIJobs): { done: number; total: number } => ({ done: totalOf(jobs) - (jobs?.running ?? 0) - (jobs?.waiting ?? 0), total: totalOf(jobs) })
+
 // jobsCount is what stands in a ring.
 export const jobsCount = (jobs?: CIJobs): string => (totalOf(jobs) ? `${jobs!.passed ?? 0} of ${totalOf(jobs)}` : '')
 

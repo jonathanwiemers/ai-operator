@@ -9,8 +9,9 @@ import { innerScrollers } from './desk'
 import { journeyAt } from './journey'
 import { answer, answerProblems, now } from './fixtures'
 import { incident558, incident558Dirty, incidentError } from './fixtures/problem'
+import { served } from './fixtures/inbox'
 import { paymentsMilestone } from './fixtures/stream'
-import type { MilestoneView, PromptView } from '../src/types'
+import type { InboxItem, MilestoneView, PromptView } from '../src/types'
 
 const widths = [
   { width: 375, height: 812 },
@@ -105,7 +106,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, size:
     const m = opts.milestone
     const pref = `${milestoneAPI}/problems`
     let body: unknown
-    if (m && p === milestoneAPI) body = m
+    if (m && p === milestoneAPI) body = served(m)
     else if (m && p === pref) body = answerProblems(m, undefined, { history: opts.history })
     else if (m && p.startsWith(`${pref}/`)) body = answerProblems(m, p.slice(pref.length + 1), { history: opts.history })
     else body = answer(p, url.searchParams)
@@ -142,6 +143,20 @@ for (const size of widths) {
     await expect(card(page)).toBeVisible()
     await expect(thread(page, 0)).toBeVisible()
     await expect(page.locator('[data-problem-back]')).toHaveAttribute('href', /\/milestones\/14\?tab=cockpit$/)
+    expect(problems).toEqual([])
+  })
+
+  test(`Where it stands: a problem's question comes first, then what it blocks@${size.width}`, async ({ page, baseURL }) => {
+    const inbox: InboxItem[] = [{
+      namespace: 'team-a', project: 'shop', milestoneIID: 14, kind: 'problem', issueIID: 281, hold: true, title: 'Support refunds',
+      reason: 'The run failed', question: 'Q8: rerun #281?', questionID: 'Q8', blocks: [282, 283], at: new Date(now.getTime() - 150 * 60_000).toISOString(), key: 'problem-281',
+    }]
+    const problems = await open(page, baseURL, cockpitPath, size, { milestone: { ...stuck, inbox } })
+    await expect(card(page).locator('[data-where-line]')).toHaveText('Paused · 2/6 merged · #281 needs you: Q8: rerun #281?')
+    await expect(card(page).locator('[data-need-rest]')).toHaveText('Blocks #282 and #283 · Waiting for you for 2 h')
+    const parts = card(page).locator('[data-need-rest], [data-prompt], [data-pause-card]')
+    await expect.poll(() => parts.evaluateAll((all) => all.map((e) => ('needRest' in e.dataset ? 'rest' : (e.dataset.prompt ?? 'pause'))).join())).toMatch(/^rest,Q\d,Q\d,pause$/)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
     expect(problems).toEqual([])
   })
 

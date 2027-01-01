@@ -47,7 +47,8 @@ export function needBlocks(items: InboxItem[], v: { milestone: MilestoneView | n
   const m = v.milestone
   const stands = m ? whereItStands(m, v.now) : null
   const needs = stands ? [stands.top, ...stands.rest].flatMap((n) => n ?? []) : []
-  const problems = needs.filter((n): n is Need & { kind: 'problem' } => n.kind === 'problem')
+  // One without a pause, a hold or a question has nothing to answer here.
+  const problems = needs.filter((n): n is Need & { kind: 'problem' } => n.kind === 'problem' && (n.problem.paused || !!n.problem.hold || n.problem.prompts.length > 0))
   const rows = v.loose ? queueRows(v.loose) : []
   // The milestone does not say when its pause began, its item does.
   const problemBlock = (it: InboxItem, need: Need & { kind: 'problem' }): Block => ({

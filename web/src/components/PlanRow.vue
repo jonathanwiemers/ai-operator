@@ -4,7 +4,7 @@ import Badge from './Badge.vue'
 import ExtLink from './ExtLink.vue'
 import UProgress from '@nuxt/ui/components/Progress.vue'
 import RelTime from './RelTime.vue'
-import { progressBar, progressUI, stateTone } from '../milestoneRows'
+import { milestoneBadge, progressBar, progressUI } from '../milestoneRows'
 import { planDraftsCreated, planMilestoneLink, planPhaseTone, planSpendLabel, planTitle } from '../planRows'
 import type { PlanListItem } from '../generated/views'
 
@@ -54,7 +54,7 @@ const project = computed(() => ({
         </template>
         <span v-if="link.ref" class="text-xs text-(--text-3) tabular-nums" data-milestone-ref>{{ link.ref }}</span>
         <template v-if="item.milestone">
-          <Badge :tone="stateTone(item.milestone.state)">{{ item.milestone.state }}</Badge>
+          <Badge :tone="milestoneBadge(item.milestone).tone">{{ milestoneBadge(item.milestone).label }}</Badge>
           <span class="flex flex-[1_1_10rem] items-center gap-2">
             <UProgress v-if="bar" v-bind="progressUI" :model-value="bar.value" :max="bar.max" :get-value-label="() => bar?.label" />
             <span class="min-w-9 text-right whitespace-nowrap text-(--text-2) tabular-nums">{{ item.milestone.progress.merged }}/{{ item.milestone.progress.total }}</span>

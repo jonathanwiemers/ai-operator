@@ -203,3 +203,19 @@ func js(t *testing.T, f Facts) string {
 	}
 	return string(b)
 }
+
+func TestBlocked(t *testing.T) {
+	item := func(iid int64, state aiv1.AutopilotItemState, waits ...int64) aiv1.AutopilotItem {
+		return aiv1.AutopilotItem{IID: iid, State: state, WaitsFor: waits}
+	}
+	st := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{
+		Plan: []aiv1.PlannedIssue{{IID: 1}, {IID: 6, DependsOn: []int64{1}}, {IID: 3, DependsOn: []int64{1}}, {IID: 2, DependsOn: []int64{6}}, {IID: 5, DependsOn: []int64{1}}},
+		Autopilot: &aiv1.AutopilotStatus{Items: []aiv1.AutopilotItem{item(1, aiv1.AutopilotItemActive), item(6, aiv1.AutopilotItemPending),
+			item(3, aiv1.AutopilotItemPending), item(2, aiv1.AutopilotItemPending), item(5, aiv1.AutopilotItemMerged), item(7, aiv1.AutopilotItemPending, 1)}}}}
+	if got := Blocked(st, 1); !slices.Equal(got, []int64{3, 6, 7, 2}) {
+		t.Errorf("Blocked(1) = %v", got)
+	}
+	if got := append(Blocked(st, 2), Blocked(st, 0)...); len(got) != 0 {
+		t.Errorf("nothing waits for #2 or the milestone: %v", got)
+	}
+}

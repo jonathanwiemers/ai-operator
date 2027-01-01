@@ -132,6 +132,7 @@ const says: Record<Doing, [string, string, string, string | RegExp]> = {
   write: ['Working', 'write', 'Write', 'The agent is implementing for 12m'],
   review: ['Working', 'review', 'Review', 'The agent is reviewing for 12m'],
   ci: ['In CI', 'ci', 'CI', 'The pipeline runs for 4m'],
+  fixed: ['In CI', 'ci', 'CI', 'Fixed, 9 of 12 jobs done'],
   merge: ['Waiting', 'merge', 'Merge', 'Ready to merge for 3m'],
   slow: ['Slow', 'write', 'Write', /^One command for 14m · active 1m ago$/],
   overdue: ['Overdue', 'write', 'Write', /47m/],

@@ -325,6 +325,10 @@ func TestAssessmentOfARedCIHoldClosesWhenItLifts(t *testing.T) {
 			{IID: 1, State: aiv1.AutopilotItemActive, Hold: &aiv1.ItemHold{Kind: kind, Reason: "held", Since: *since}}}}
 	}
 	running := &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{{IID: 1, State: aiv1.AutopilotItemActive}}}
+	fixed := held(aiv1.PauseFindings, at(-2*time.Hour))
+	fixed.Items[0].Hold.OnItsWaySince = at(0)
+	moved, fromChat, explained := stuck, stuck, stuck
+	moved.Source.Key, fromChat.Source.Key, explained.Source.Key = "event/stuck/1/sha0@3", "chat/7", "event/explain/1/5/sha1@4"
 	issues := map[int64]gitlab.Issue{1: {IID: 1}}
 	never := func(int64) bool { return false }
 
@@ -337,6 +341,10 @@ func TestAssessmentOfARedCIHoldClosesWhenItLifts(t *testing.T) {
 	}{
 		{"the hold lifted", stuck, running, lifted, aiv1.ClosedCIGreen},
 		{"the hold lifted, no autopilot", stuck, nil, lifted, aiv1.ClosedCIGreen},
+		{"the cause is fixed", stuck, fixed, task(nil, ""), aiv1.ClosedCauseFixed},
+		{"fixed by a new head", moved, fixed, task(nil, ""), aiv1.ClosedCauseFixed},
+		{"fixed, its explanation", explained, fixed, task(nil, ""), aiv1.ClosedCauseFixed},
+		{"fixed, a question from a chat", fromChat, fixed, task(nil, ""), ""},
 		{"the hold is still there", stuck, held(aiv1.PauseCIRed, at(-2*time.Hour)), lifted, ""},
 		{"held again for another reason", stuck, held(aiv1.PauseFindings, at(-2*time.Hour)), lifted, ""},
 		{"paused for the issue", stuck, &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PausedFor: 1, PausedAt: at(-2 * time.Hour)}, lifted, ""},

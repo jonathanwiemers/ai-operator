@@ -10,6 +10,8 @@ interface CardMilestone {
   iid: number
   title: string
   state: MilestoneState
+  // It is paused, but a fix of it is in CI.
+  inCI?: boolean
   progress: MilestoneProgress
   // Its place in the project's autopilot queue from 1, on Up next only.
   queuePosition?: number
@@ -119,7 +121,7 @@ export function projectCards(
   for (const p of [...projects].sort(compareProjects)) {
     const k = key(p.namespace, p.name)
     const rows = ms.get(k) ?? []
-    const card = (m: MilestoneRow): CardMilestone => ({ iid: m.iid, title: m.title, state: m.state, progress: m.progress })
+    const card = (m: MilestoneRow): CardMilestone => ({ iid: m.iid, title: m.title, state: m.state, ...(m.inCI && { inCI: true }), progress: m.progress })
     const building = rows.filter((m) => m.state === 'running' || m.state === 'paused').sort((a, b) => a.iid - b.iid).map(card)
     const queued = rows
       .filter((m) => m.state === 'waiting' && (m.queuePosition ?? 0) > 0)

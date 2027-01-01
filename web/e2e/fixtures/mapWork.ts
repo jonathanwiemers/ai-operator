@@ -16,7 +16,7 @@ export const mergeID = (iid: number) => `${issueID(iid)}/mr${iid + 400}`
 export const pipelineID = (iid: number) => `${mergeID(iid)}/p${iid + 5000}`
 
 // Doing is what an issue at work does.
-export type Doing = 'write' | 'review' | 'ci' | 'merge' | 'slow' | 'overdue' | 'needs' | 'failed' | 'between'
+export type Doing = 'write' | 'review' | 'ci' | 'fixed' | 'merge' | 'slow' | 'overdue' | 'needs' | 'failed' | 'between'
 
 const titles = ['Show every payment in one list, with its state', 'Refund a payment in two steps', 'Name the provider on every receipt', 'Retry a failed payment once', 'Explain the providers in the shop guide']
 
@@ -25,6 +25,7 @@ const work = (iid: number): Record<Doing, WorkState> => ({
   write: { state: 'working', run: running(iid, '3 run implementer') },
   review: { state: 'working', run: running(iid, '6 review round 2') },
   ci: { state: 'waiting', wait: { kind: 'ci', since: ago(4) } },
+  fixed: { state: 'waiting', wait: { kind: 'ci', since: ago(4), started: true }, held: { kind: 'ciRed', reason: 'CI failed 3 times', since: ago(60), fixedAt: ago(4) } },
   merge: { state: 'waiting', wait: { kind: 'merge', since: ago(3) } },
   slow: { state: 'slow', run: running(iid, '3 run implementer', { state: 'slow', command: true, since: ago(14) }) },
   overdue: { state: 'overdue', run: running(iid, '3 run implementer', { state: 'overdue', since: ago(47) }) },
@@ -38,6 +39,7 @@ const facts: Record<Doing, MapIssueFacts> = {
   write: { runs: 1 },
   review: { runs: 1, rounds: 1, review: { run: 1, round: 1, at: ago(20), blocking: 2, reviewers: 3 }, blocking: 2 },
   ci: { ...reviewed, ci: 'Running' },
+  fixed: { ...reviewed, ci: 'Running' },
   merge: { ...reviewed, ci: 'Success' },
   slow: { runs: 1 },
   overdue: { runs: 1 },
@@ -45,7 +47,7 @@ const facts: Record<Doing, MapIssueFacts> = {
   failed: { ...reviewed, ci: 'Failed' },
   between: { runs: 1 },
 }
-const jobs: Partial<Record<Doing, Parameters<typeof pipelineJobs>[0]>> = { ci: { Running: 1, Waiting: 2, Passed: 9 }, merge: { Passed: 12 }, failed: { Failed: 1, Passed: 11 } }
+const jobs: Partial<Record<Doing, Parameters<typeof pipelineJobs>[0]>> = { ci: { Running: 1, Waiting: 2, Passed: 9 }, fixed: { Running: 1, Waiting: 2, Passed: 9 }, merge: { Passed: 12 }, failed: { Failed: 1, Passed: 11 } }
 
 const card = (iid: number, title: string, rest: Partial<MapCard>): MapCard => ({ ...at, id: issueID(iid), kind: 'issue', iid, title, state: 'waiting', url: `${gitlab}/-/issues/${iid}`, ...rest })
 
@@ -53,6 +55,8 @@ const card = (iid: number, title: string, rest: Partial<MapCard>): MapCard => ({
 // between them.
 export function atWork(iid: number, doing: Doing, title = titles[iid % titles.length]!): Required<Pick<MapSnapshot, 'cards' | 'links'>> {
   const task = `shop-${iid}-implement`
+  // inCI: also with a hold whose cause is fixed.
+  const inCI = doing === 'ci' || doing === 'fixed'
   const pushed = doing !== 'write' && doing !== 'slow' && doing !== 'overdue'
   const pipelines = jobs[doing] && [pipelineJobs(jobs[doing], { id: iid + 5000 })]
   const issue = card(iid, title, {
@@ -61,7 +65,7 @@ export function atWork(iid: number, doing: Doing, title = titles[iid % titles.le
     ...(pipelines && { pipelines }),
     issueInfo: {
       state: 'active',
-      stage: doing === 'ci' ? 'ci' : 'working',
+      stage: inCI ? 'ci' : 'working',
       task,
       work: work(iid)[doing],
       facts: {
@@ -83,15 +87,15 @@ export function atWork(iid: number, doing: Doing, title = titles[iid % titles.le
     state: doing === 'slow' || doing === 'overdue' ? doing : 'running',
     agentInfo: { role: 'implement', task, since: ago(12), step: doing === 'review' ? '6 review round 2' : '3 run implementer', activity: { since: ago(1), tool: 'Bash', command: 'go test ./internal/payments' } },
   }
-  const merge: MapCard = { ...at, id: mergeID(iid), kind: 'mergeRequest', iid: iid + 400, title, state: doing === 'ci' ? 'running' : 'waiting', url: `${gitlab}/-/merge_requests/${iid + 400}`, mergeInfo: { ci: facts[doing].ci } }
+  const merge: MapCard = { ...at, id: mergeID(iid), kind: 'mergeRequest', iid: iid + 400, title, state: inCI ? 'running' : 'waiting', url: `${gitlab}/-/merge_requests/${iid + 400}`, mergeInfo: { ci: facts[doing].ci } }
   const pipeline: MapCard = { ...at, id: pipelineID(iid), kind: 'pipeline', iid: iid + 5000, title: 'Pipeline', state: 'running', url: `${gitlab}/-/pipelines/${iid + 5000}` }
   const runs = !!work(iid)[doing].run
   return {
-    cards: [issue, ...(runs ? [agent] : []), ...(pushed ? [merge] : []), ...(doing === 'ci' ? [pipeline] : [])],
+    cards: [issue, ...(runs ? [agent] : []), ...(pushed ? [merge] : []), ...(inCI ? [pipeline] : [])],
     links: [
       ...(runs ? [{ from: agent.id, to: issue.id, kind: 'on' as const }] : []),
       ...(pushed ? [{ from: merge.id, to: issue.id, kind: 'belongs' as const }] : []),
-      ...(doing === 'ci' ? [{ from: pipeline.id, to: merge.id, kind: 'on' as const }] : []),
+      ...(inCI ? [{ from: pipeline.id, to: merge.id, kind: 'on' as const }] : []),
     ],
   }
 }

@@ -47,6 +47,9 @@ func TestPlanInboxOf(t *testing.T) {
 		"untitled":        {"alice", func(p *aiv1.AgentPlan) { p.Status.Title, p.Spec.Title = "", "" }, "team-a/shop/plan/p/7|Untitled plan|Here is the draft."},
 		"long first line": {"alice", func(p *aiv1.AgentPlan) { p.Status.Chat.Replies[0].Text = long + "\nnext" }, "team-a/shop/plan/p/7|Refunds|" + truncateRunes(long, 140)},
 		"error body":      {"alice", func(p *aiv1.AgentPlan) { p.Status.Chat.Replies[0].Error = "usage limit until 12:00" }, "team-a/shop/plan/p/7|Refunds|The turn did not finish: usage limit until 12:00"},
+		"failed, then finished": {"alice", func(p *aiv1.AgentPlan) {
+			p.Status.Chat.Replies = []aiv1.ChatReply{answer, {MessageID: 6, Error: "usage limit"}, answer}
+		}, "team-a/shop/plan/p/7|Refunds|Here is the draft."},
 		"interrupt skipped": {"alice", func(p *aiv1.AgentPlan) {
 			p.Status.Chat.Replies = []aiv1.ChatReply{{MessageID: 7, Error: "interrupted"}, {MessageID: 8}}
 		}, "team-a/shop/plan/p/7|Refunds|The turn did not finish: interrupted"},
@@ -70,6 +73,9 @@ func TestPlanInboxOf(t *testing.T) {
 			it := items[0]
 			if got := it.Key + "|" + it.Title + "|" + it.Reason; got != c.want {
 				t.Fatalf("got %q, want %q", got, c.want)
+			}
+			if it.Failed != (p.Status.Chat.Replies[0].Error != "") {
+				t.Errorf("failed %t", it.Failed)
 			}
 			if it.Kind != "plan" || it.Notify != "plan" || it.Plan != "p" || it.Project != "shop" || it.Namespace != "team-a" ||
 				it.At == nil || !it.At.Equal(p.Status.Chat.LastTurnTime.Time) {

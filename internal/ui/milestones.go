@@ -61,8 +61,11 @@ type MilestoneRow struct {
 	Progress           MilestoneProgress `json:"progress"`
 	Cost               `tstype:",extends"`
 	NeedsYou           bool `json:"needsYou"`
-	Stored             bool `json:"stored"`
-	QueuePosition      int  `json:"queuePosition,omitempty"`
+	// InCI: it is paused, and the fix of a held issue of it is in CI, so it
+	// moves by itself.
+	InCI          bool `json:"inCI,omitempty"`
+	Stored        bool `json:"stored"`
+	QueuePosition int  `json:"queuePosition,omitempty"`
 }
 
 // MilestoneList is the answer of GET /api/v1/milestones. History: the
@@ -271,6 +274,7 @@ func liveMilestoneRow(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st *aiv1.Age
 	row := MilestoneRow{IID: ms.IID, Title: ms.Title,
 		WebURL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(p).WebURL, ms.IID), StartedAt: st.CreationTimestamp.Time,
 		Namespace: p.Namespace, Project: p.Name, State: liveMilestoneState(st)}
+	row.InCI = row.State == MilestoneStatePaused && anyOnItsWay(st)
 	if ap := st.Status.Autopilot; ap != nil {
 		row.Phase = strings.ToLower(string(ap.Phase))
 	}
@@ -397,7 +401,7 @@ func milestoneRank(m MilestoneRow) int {
 		return 3
 	case m.NeedsYou:
 		return 0
-	case m.State == MilestoneStateRunning:
+	case m.State == MilestoneStateRunning || m.InCI:
 		return 1
 	}
 	return 2

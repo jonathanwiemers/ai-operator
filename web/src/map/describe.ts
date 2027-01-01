@@ -4,13 +4,14 @@
 // other pages (workState.ts, projectState.ts).
 // Titles and reasons are untrusted text: the components print them as text.
 import type { CIState } from '../types'
-import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, PlanChange, PlanRequirement, StateRun } from '../generated/views'
+import type { CIJobs } from '../generated/api'
+import type { InboxItem, MapAgentInfo, MapCard, MapLink, MapProblem, MapRole, PlanChange, PlanRequirement, StateRun, WorkState } from '../generated/views'
 import { clockTime, durationShort, plural, relTime, stageInfo, type Tone } from '../format.ts'
-import { inboxReason } from '../inboxRoute.ts'
+import { asksLine } from '../needText.ts'
 import { pastLine, type AnyCard } from './past.ts'
-import { jobsLine, jobsTogether, jobsWords } from './jobs.ts'
-import { milestoneLine, rowWork, stateLine } from '../projectState.ts'
-import { capital, isSlow, shownState, stateColor, stateWord, stepWords, workLine, type StateKind } from '../workState.ts'
+import { jobsDone, jobsLine, jobsTogether, jobsWords } from './jobs.ts'
+import { milestoneLine, pausedInCI, rowWork, stateLine } from '../projectState.ts'
+import { capital, fixedLine, isSlow, mergesItself, shownState, stateColor, stateWord, stepWords, wasHeld, workLine, type Shown, type StateKind } from '../workState.ts'
 
 interface Fact {
   label: string
@@ -101,7 +102,10 @@ const span = (from: string | undefined, now: number) => (from ? durationShort(Ma
 
 // ciRuns says it whole, since a tile has no room for the word In CI beside the time:
 // how far its jobs are, where they are known.
-export const ciRuns = (time: string, jobs = '') => (jobs ? [jobs, time.replace(/^For /, '')].filter(Boolean).join(' · ') : ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' '))
+const ciRuns = (time: string, jobs: string) => (jobs ? [jobs, time.replace(/^For /, '')].filter(Boolean).join(' · ') : ['The pipeline runs', time.toLowerCase()].filter(Boolean).join(' '))
+
+// ciLine is the line of an issue in CI: that of a held one says that it is fixed.
+export const ciLine = (s: Shown<WorkState>, now: number, jobs?: CIJobs): string => (s.held ? fixedLine(s.wait, jobsDone(jobs)) : ciRuns(workLine(s, now), jobsLine(jobs)))
 
 // doneWords is how many finished milestones a project or a month has.
 export const doneWords = (n: number): string => `${n} done`
@@ -131,8 +135,11 @@ export function describe(c: AnyCard, now: number): CardText {
     } else out.line = `${m.total} open`
     const work = rowWork(m.state, m.work)
     if (work) fact('Now', stateLine(shownState(work, now), now))
-    if (m.pausedSince) fact('Paused for', span(m.pausedSince, now))
-    fact('Reason', m.pausedReason)
+    if (pausedInCI(m.state, m.work)) state('inCI')
+    else {
+      if (m.pausedSince) fact('Paused for', span(m.pausedSince, now))
+      fact('Reason', m.pausedReason)
+    }
   }
   if (c.pastInfo) {
     out.ref = `%${c.iid}`
@@ -150,8 +157,12 @@ export function describe(c: AnyCard, now: number): CardText {
     else if (i.stage) out.word = stageInfo[i.stage].label
     if (c.state === 'done') out.line = [i.mergeRequestIID ? `!${i.mergeRequestIID}` : '', i.mergedAt ? relTime(i.mergedAt, now) : ''].filter(Boolean).join(' · ')
     else if (s && s.wait?.kind !== 'dependency') {
-      out.line = s.state === 'inCI' ? ciRuns(workLine(s, now), jobsLine(jobs)) : workLine(s, now)
+      out.line = s.state === 'inCI' ? ciLine(s, now, jobs) : workLine(s, now)
       if (s.state === 'inCI') out.jobs = jobsWords(jobs)
+      if (s.held) {
+        fact('Next', mergesItself)
+        fact('Before', plain(wasHeld(s.held)))
+      }
       fact('Reason', i.hold)
     } else if (i.hold) out.line = i.hold
     else if (i.waitsFor?.length) out.line = `After ${i.waitsFor.map((n) => `#${n}`).join(', ')}`
@@ -219,7 +230,7 @@ export function describe(c: AnyCard, now: number): CardText {
   if (c.needs?.length) {
     if (out.word !== stateWord.needsYou) fact('State', out.word)
     state('needsYou')
-    fact(`${c.needs.length} ${plural(c.needs.length, 'thing needs you', 'things need you')}`, c.needs.map((n) => inboxReason(n) || n.title).join(' · '))
+    fact(`${c.needs.length} ${plural(c.needs.length, 'thing needs you', 'things need you')}`, c.needs.map((n) => asksFor(n, c)).join(' · '))
   }
   out.mark = markOf(c, out)
   return out
@@ -263,7 +274,7 @@ export function waitsFor(c: AnyCard, text: CardText): string {
 
 // asksFor is what a card needs from its owner, in a line below its title: not
 // the title again, which many a need has as its own.
-export const asksFor = (n: InboxItem, c: MapCard): string => plain(!n.toDo && n.title && n.title !== c.title ? n.title : inboxReason(n))
+export const asksFor = (n: InboxItem, c: AnyCard): string => asksLine(n, c.title)
 
 // runOf is an agent's run at now: a command turns slow by the time alone,
 // between two messages.

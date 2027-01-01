@@ -389,6 +389,8 @@ func closedCause(r aiv1.PromptClosedReason) string {
 		return "the pause ended"
 	case aiv1.ClosedCIGreen:
 		return "CI is green again, so the hold lifted"
+	case aiv1.ClosedCauseFixed:
+		return "the cause was fixed"
 	case aiv1.ClosedStateChanged:
 		return "the milestone moved on"
 	}

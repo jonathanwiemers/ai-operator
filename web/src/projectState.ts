@@ -52,9 +52,12 @@ export function stateLine(s: Shown, now: number): string {
   if (s.state === 'needsYou') {
     const n = s.needs
     const what = run ? lower(run) : n && (ref(n) + since(n.since, now)).trim()
-    return `Needs you: ${n?.count ?? 0}${what ? ` · ${what}` : ''}`
+    // The rest of it moves: a held issue is fixed and in CI.
+    const ci = !run && s.wait?.kind === 'ci' && ref(s.wait)
+    return `Needs you: ${n?.count ?? 0}${what ? ` · ${what}` : ''}${ci ? ` · ${ci} is in CI` : ''}`
   }
   if (run) return run
+  if (s.wait?.kind === 'ci' && s.wait.nextIID) return `${ref(s.wait)} is in CI, then #${s.wait.nextIID}`
   if (s.wait?.kind === 'ci') return `In CI${ref(s.wait) ? `: ${ref(s.wait)}` : ''}${since(s.wait.since, now)}`
   return s.wait ? `Waiting${waitText(s.wait, now)}` : 'Idle'
 }
@@ -65,11 +68,19 @@ export function milestoneLine({ milestone: m }: Pick<ProjectState, 'milestone'>)
   return `${m.merged} of ${m.total} merged${m.next ? ` · ${m.next} next` : ''}`
 }
 
+// pausedInCI: a milestone in state is paused, but a held issue of it is fixed
+// and in CI. Its badge says that: nothing is stuck.
+export const pausedInCI = (state: string, work: WorkState | undefined): boolean => state === 'paused' && work?.wait?.kind === 'ci'
+
+// isStuck: its autopilot is paused, and nothing of it moves by itself. Only then
+// a page shows why it is paused and the ways out.
+export const isStuck = (phase: string | undefined, work: WorkState | undefined): boolean => phase === 'Paused' && !pausedInCI('paused', work)
+
 // rowWork is what a milestone's row says under its title, and its card on the
 // map. Nothing while it
-// waits for its turn, and a paused one only what needs you or still runs: its
-// badge says the rest.
+// waits for its turn, and a paused one only what needs you, still runs or is in
+// CI: its badge says the rest.
 export function rowWork(state: QueueEntry['state'] | MilestoneState, work: WorkState | undefined): WorkState | undefined {
   if (work?.wait?.kind === 'milestone') return undefined
-  return state === 'paused' && work?.state !== 'needsYou' && !work?.run ? undefined : work
+  return state === 'paused' && work?.state !== 'needsYou' && !work?.run && !pausedInCI(state, work) ? undefined : work
 }

@@ -2,6 +2,7 @@ package problem
 
 import (
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -31,6 +32,43 @@ func TestAboutAndActsOn(t *testing.T) {
 		e := aiv1.ProblemStatus{IssueIID: tc.iid, Kind: string(tc.kind)}
 		if about, acts := About(e, tc.q), ActsOn(e, tc.q); about != tc.about || acts != tc.acts {
 			t.Errorf("%s: about %v, acts on it %v, want %v and %v", name, about, acts, tc.about, tc.acts)
+		}
+	}
+}
+
+func TestQuestion(t *testing.T) {
+	now := time.Now()
+	q := func(id string, kind aiv1.PromptKind, ago time.Duration, change ...func(*aiv1.Prompt)) aiv1.Prompt {
+		p := aiv1.Prompt{ID: id, State: aiv1.PromptOpen, PostedAt: &metav1.Time{Time: now.Add(-ago)}, Source: aiv1.PromptSource{Kind: kind, IssueIID: 7}}
+		for _, f := range change {
+			f(&p)
+		}
+		return p
+	}
+	closed := func(p *aiv1.Prompt) { p.State = aiv1.PromptAnswered }
+	timed := func(p *aiv1.Prompt) { p.AnswerAt = &metav1.Time{Time: now} }
+	other := func(p *aiv1.Prompt) { p.Source.IssueIID = 8 }
+	unposted := func(p *aiv1.Prompt) { p.PostedAt = nil }
+	const ask, agent = aiv1.PromptAssessment, aiv1.PromptNeedsInput
+	for name, tc := range map[string]struct {
+		prompts, agents []aiv1.Prompt
+		want            string
+	}{
+		"none":                        {},
+		"the newest":                  {prompts: []aiv1.Prompt{q("Q1", ask, 2*time.Hour), q("Q3", ask, time.Hour), q("Q2", ask, 3*time.Hour)}, want: "Q3"},
+		"asked at once, the last":     {prompts: []aiv1.Prompt{q("Q1", ask, time.Hour), q("Q2", ask, time.Hour)}, want: "Q2"},
+		"not in GitLab yet":           {prompts: []aiv1.Prompt{q("Q1", ask, 0, unposted), q("Q2", ask, 0)}, want: "Q1"},
+		"closed, timed, not about it": {prompts: []aiv1.Prompt{q("Q1", ask, 9*time.Hour), q("Q2", ask, 0, closed), q("Q3", ask, 0, timed), q("Q4", ask, 0, other), q("Q5", aiv1.PromptRevisit, 0)}, want: "Q1"},
+		"the agent's":                 {prompts: []aiv1.Prompt{q("Q1", ask, time.Hour)}, agents: []aiv1.Prompt{q("A1", agent, time.Minute)}, want: "A1"},
+		"older than the pilot's":      {prompts: []aiv1.Prompt{q("Q1", ask, time.Minute)}, agents: []aiv1.Prompt{q("A1", agent, time.Hour)}, want: "Q1"},
+		"its budget":                  {prompts: []aiv1.Prompt{q("Q1", aiv1.PromptBudget, 0)}, want: "Q1"},
+	} {
+		got := ""
+		if p := Question(aiv1.ProblemStatus{IssueIID: 7, Kind: string(aiv1.PauseFindings)}, tc.prompts, tc.agents); p != nil {
+			got = p.ID
+		}
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
 }

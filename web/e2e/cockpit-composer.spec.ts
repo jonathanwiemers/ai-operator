@@ -14,6 +14,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { MilestoneView, StreamEvent } from '../src/types'
 import { answer, now } from './fixtures'
 import { ago } from './fixtures/clock'
+import { served } from './fixtures/inbox'
 import { paymentsMilestone } from './fixtures/stream'
 import { innerScrollers } from './desk'
 import { journeyAt } from './journey'
@@ -92,7 +93,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, opts:
       const events = [...(posts.length ? opts.sent! : []), ...(opts.events ?? merges)]
       return r.fulfill({ status: 200, json: { events, newest: `c-${events[0]!.id}`, older: 'c-older', history: true } })
     }
-    const body = opts.milestone && p === milestonePath ? opts.milestone : answer(p, url.searchParams)
+    const body = opts.milestone && p === milestonePath ? served(opts.milestone) : answer(p, url.searchParams)
     if (body === undefined) {
       problems.push(`GET ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })

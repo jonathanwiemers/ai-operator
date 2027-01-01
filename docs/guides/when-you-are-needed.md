@@ -100,11 +100,17 @@ A problem is handed over as soon as one of these is true:
 | The pilot has no [tries](#tries-per-problem) left | CI stays red after the last try, and the pilot has looked once more. |
 | Only an owner may choose | A budget is used up, a plan has no issues, a [companion](../concepts/glossary.md#companion-repository) is refused, or a prompt [waits for you](#what-always-waits-for-you). |
 | The pilot cannot work on it | There is no pilot, its budget is used up, or its assessment failed. |
-| Nothing moves | No push, run, CI result, try or answer for [`pilot.escalateAfter`](../reference/agentproject.md#specpilot). A run that still works and a running pipeline count as movement. |
+| Nothing moves | No push, run, CI result, try or answer for [`pilot.escalateAfter`](../reference/agentproject.md#specpilot). A run that still works and a running pipeline count as movement; a pipeline that does not start does not. |
 
 **What you do takes it back.** A command, a button or an answer about the
 problem ends the hand-over, and the operator works on it again. If it gets
 stuck once more, you get a new message.
+
+**A fix on its way takes it back too.** Once the cause is fixed and a held
+issue lacks only the end of its pipeline, it leaves *Needs you* without a
+comment. The pilot's open assessments of it close, and *Handled* says "the
+cause was fixed". If the pipeline then fails, the problem goes the normal way
+again, and you hear when nobody gets further.
 
 **"Do nothing"** leaves the problem open and quiet. The Desk marks it *Left
 by an owner*. You hear again only after a new push, a new run or another
@@ -115,14 +121,20 @@ kind of trouble.
 - A hold, a pause or a blocked issue the operator works on. Its comment on
   the tracking issue mentions nobody and ends with "The operator works on it
   and asks you if it gets stuck."
+- A held issue whose [fix is in CI](pauses.md#pause-or-hold). It merges by
+  itself when the pipeline is green.
 - A question whose [recommended answer](#answers-taken-without-you) is taken
   when nobody answers.
+- A question of the pilot that recommends "Do nothing". You can answer it
+  under *The operator is on it*. If nothing moves for
+  [`pilot.escalateAfter`](../reference/agentproject.md#specpilot), you are asked after
+  all; with `escalateAfter: "0"` at once.
 - Your own `/agent pause`.
 - A wait with a known end: a usage limit, a GitLab limit or a retry the
   operator has scheduled.
 - A flaky job while the default branch is green.
 
-You can still follow the first two: the Inbox lists them under *The operator
+You can still follow the holds and the questions: the Inbox lists them under *The operator
 is on it*, with what is tried. The problem's card shows what runs now and how
 many tries are used; what you could do yourself is under *Step in yourself*. That list counts nowhere and sends no
 notification.

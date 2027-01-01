@@ -244,10 +244,12 @@ const plan = (over = {}) => ({
 
 test('plan texts: an answer, a turn that did not finish, a missing title', () => {
   assert.deepEqual(notificationText(plan()), { title: 'Plan ready · Checkout v2', body: 'Here is a first draft with three issues.' })
-  assert.deepEqual(notificationText(plan({ reason: 'The turn did not finish: usage limit until 2026-11-21 15:00 UTC' })), {
-    title: 'Plan ready · Checkout v2',
+  assert.deepEqual(notificationText(plan({ failed: true, reason: 'The turn did not finish: usage limit until 2026-11-21 15:00 UTC' })), {
+    title: 'Plan stopped · Checkout v2',
     body: 'The turn did not finish: usage limit until 2026-11-21 15:00 UTC',
   })
+  // Its next turn finished: the plan is ready again.
+  assert.deepEqual(notificationText(plan({ failed: false })).title, 'Plan ready · Checkout v2')
   assert.deepEqual(notificationText(plan({ title: '' })).title, 'Plan ready · Untitled plan')
 })
 

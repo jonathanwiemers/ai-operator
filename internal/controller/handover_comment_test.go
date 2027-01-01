@@ -154,6 +154,9 @@ func stages(t *testing.T, play func(t *testing.T, s stage)) {
 	})
 	t.Run("queue", func(t *testing.T) {
 		e, tracking := newQueuePilotEnv(t)
+		e.patchStatus(e.taskOf(350), func(s *aiv1.AgentTaskStatus) { // its first run is over, as in newManagedEnv
+			s.Run.ObservedRunRequest = e.implTaskOf(350).Spec.RunRequest
+		})
 		play(t, stage{e, queueTaskName, queuePilotName, 350, tracking})
 	})
 }

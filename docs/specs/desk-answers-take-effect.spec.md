@@ -1,6 +1,6 @@
 # Desk: an owner's answer always takes effect, or says what is left to do
 
-Status: approved by the owner on 2027-01-01, built, not merged yet. Changes made during the
+Status: approved by the owner on 2027-01-01, built, merged and released as 2027.1.5. Changes made during the
 work are in the [Steering log](#steering-log).
 
 ## Problem
@@ -152,7 +152,7 @@ chat, to-do, pilot's tools, docs.
 
 | Merge request | Status |
 |---------------|--------|
-| [!1283](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1283) | open |
+| [!1283](https://gitlab.com/jo.wiemers/ai-operator/-/merge_requests/1283) | merged, released as 2027.1.5 |
 
 ## Steering log
 

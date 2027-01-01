@@ -50,6 +50,9 @@ type MilestoneView struct {
 	Autopilot *MilestoneAutopilot `json:"autopilot,omitempty"`
 	Tracking  *TrackingIssueRef   `json:"tracking,omitempty"`
 	Pilot     *MilestonePilot     `json:"pilot,omitempty"`
+	// Inbox are the milestone's Inbox items, newest first: what needs an owner
+	// there. Empty for a stored milestone.
+	Inbox []InboxItem `json:"inbox"`
 	// Prompts are the milestone's questions to its owners, newest first:
 	// the open ones and the newest closed ones. Answers go to the pilot.
 	Prompts []PromptView `json:"prompts"`
@@ -332,7 +335,7 @@ func storedMilestoneView(p *aiv1.AgentProject, d store.MilestoneDetail) Mileston
 	web := gitLabRef(p).WebURL
 	v := MilestoneView{IID: d.IID, Title: d.Title, WebURL: cmp.Or(d.WebURL, fmt.Sprintf("%s/-/milestones/%d", web, d.IID)),
 		State: storedMilestoneState(d.MilestoneRow), Stored: true, Issues: []MilestoneIssueRow{}, Problems: []problem.Facts{}, Prompts: []PromptView{},
-		Tasks: []Task{}, Companions: []CompanionView{}, Cost: callsCost(d.Spend), Releases: storedReleases(d.Releases), StartedAt: optTime(d.StartedAt)}
+		Tasks: []Task{}, Companions: []CompanionView{}, Inbox: []InboxItem{}, Cost: callsCost(d.Spend), Releases: storedReleases(d.Releases), StartedAt: optTime(d.StartedAt)}
 	if v.State == MilestoneStateDone {
 		v.DoneAt = optTime(d.DoneAt)
 	}
@@ -696,11 +699,13 @@ func queuedBehind(st *aiv1.AgentTask) []int64 {
 // tasks.
 func milestoneView(p *aiv1.AgentProject, tasks []aiv1.AgentTask, st, coord *aiv1.AgentTask, now time.Time) MilestoneView {
 	ms, web := st.Spec.Milestone, gitLabRef(p).WebURL
-	works := worksOf(p, tasks, now)
+	inbox := inboxOf(map[string]*aiv1.AgentProject{p.Namespace + "/" + p.Name: p}, tasks, now)
+	works := newWorks(p, tasks, workNeedsOf(inbox), now)
 	v := MilestoneView{ID: ms.ID, IID: ms.IID, Title: ms.Title, WebURL: fmt.Sprintf("%s/-/milestones/%d", web, ms.IID),
 		State: liveMilestoneState(st), Spec: taskView(st, p, now), Tasks: []Task{},
 		ProjectState: works.project(), Work: works.milestone(ms.IID), Working: runningIssues(p, tasks, WorkingNow{}, ms.IID, now)}
 	works.setRunning(v.Working)
+	v.Inbox = slices.DeleteFunc(inbox, func(it InboxItem) bool { return it.MilestoneIID != ms.IID })
 	var cost float64
 	byIssue := map[int64]string{}
 	deferred := map[int64]Deferral{}

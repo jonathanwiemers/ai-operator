@@ -40,11 +40,9 @@ further, with the cause and the ways to fix it: see
 [When you are needed](when-you-are-needed.md). For `budget`, `emptyPlan` and
 `companionMissing` only you can choose, so you hear at once.
 
-The comment names the reason and the ways out of its kind: first what ends
-it by itself, then the commands, labels or GitLab actions that end it, with
-what each does. Text quoted from GitLab, such as job names, is made inert,
-so mentions and quick actions in it do nothing. The tracking issue's
-description lists every hold under its status line.
+The comment names the reason and the ways out of its kind: first what ends it by itself, then the commands, labels or GitLab actions that end it, with what each does. Text quoted from GitLab, such as job names, is made inert, so mentions and quick actions in it do nothing. The tracking issue's description lists every hold under its status line.
+
+**While its fix is in CI** a held issue needs nobody. Its run succeeded and was reviewed without blocking findings, so only the end of its pipeline is missing. The Desk shows it as *In CI*: "Fixed, 9 of 12 jobs done. Merges by itself when green. Was held for 14h: 1 blocking review finding". A milestone that is `stuck` only because its running issues are held shows *In CI* too. The hold stays until the pipeline is green; if it fails, the issue is held as before. At a limit of 1 the milestone is paused instead of the issue, and it shows its pause until then.
 
 ## In the Desk
 

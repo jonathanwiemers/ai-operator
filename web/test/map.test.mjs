@@ -1108,6 +1108,14 @@ test('what goes on has the words and colours of the other pages', () => {
   const pipelines = [{ jobs: { pipelineID: 9, passed: 9, running: 1, waiting: 2 } }]
   const inCI = { ...i7, pipelines, issueInfo: { ...i7.issueInfo, work: { state: 'waiting', wait: { kind: 'ci', since: ago(8) } } } }
   assert.equal(describe(inCI, now).line, '9 of 12 jobs passed · 8m')
+  const wasHeld = { since: ago(14 * 60 + 8), fixedAt: ago(8), kind: 'findings', reason: '1 blocking `finding`' }
+  const fixed = describe({ ...inCI, issueInfo: { ...inCI.issueInfo, hold: undefined, work: { ...inCI.issueInfo.work, held: wasHeld } } }, now)
+  assert.deepEqual([fixed.word, fixed.tone, fixed.mark, fixed.line], ['In CI', 'progress', 'run', 'Fixed, 9 of 12 jobs done'])
+  assert.deepEqual(fixed.facts.map((f) => f.text), ['Merges by itself when green', 'Was held for 14h: 1 blocking finding'])
+  const paused = { ...m12, state: 'running', milestoneInfo: { ...m12.milestoneInfo, state: 'paused', pausedReason: 'nothing can move', work: { state: 'waiting', wait: { kind: 'ci', issueIID: 3, nextIID: 4 } } } }
+  const moves = describe(paused, now)
+  assert.deepEqual([moves.word, moves.tone, moves.mark], ['In CI', 'progress', 'run'])
+  assert.ok(moves.facts.some((f) => f.text === '#3 is in CI, then #4') && !moves.facts.some((f) => f.text === 'nothing can move'))
   assert.equal(describe({ ...p9, pipelines }, now).line, '9 of 12 jobs passed, 1 running, 2 waiting')
   assert.equal(describe(p9, now).line, 'The merge request turns green or red when it ends')
   assert.deepEqual(withWork({ state: 'failed', failed: { kind: 'run', since: ago(8) } }), ['Failed', 'danger', 'The last run failed 8m ago'])

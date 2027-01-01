@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectA11y } from './desk'
 import { answer, answerProblems, now } from './fixtures'
+import { served } from './fixtures/inbox'
 import { inbox } from './fixtures/rail'
 import { paymentsMilestone } from './fixtures/stream'
 import { refundsPrompt, refundsResponse, refundsTask } from './fixtures/task'
@@ -108,7 +109,7 @@ async function open(page: Page, baseURL: string | undefined, path: string) {
     }
     const pref = `${milestoneAPI}/problems`
     let body: unknown
-    if (p === milestoneAPI) body = milestone
+    if (p === milestoneAPI) body = served(milestone)
     else if (p === pref) body = answerProblems(milestone, undefined, { history: false })
     else if (p.startsWith(`${pref}/`)) body = answerProblems(milestone, p.slice(pref.length + 1), { history: false })
     else if (p === `/projects/team-a/shop/tasks/${refundsTask}`) body = task

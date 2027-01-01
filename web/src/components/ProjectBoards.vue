@@ -2,7 +2,9 @@
 import UEmpty from '@nuxt/ui/components/Empty.vue'
 import { autopilotWaitingFor, costChip, costTooltip } from '../format'
 import { queueDone, queueHeld } from '../milestoneQueue'
+import { milestoneBadge } from '../milestoneRows'
 import { pauseSummary } from '../problemSummary'
+import { isStuck, pausedInCI } from '../projectState'
 import type { ProjectDetail } from '../types'
 import Badge from './Badge.vue'
 import Board from './Board.vue'
@@ -18,6 +20,9 @@ defineProps<{ namespace: string; name: string; project: ProjectDetail }>()
 function apTone(phase: string | undefined) {
   return phase === 'Paused' ? 'neutral' : phase === 'Running' ? 'progress' : phase === 'Done' ? 'success' : 'muted'
 }
+
+// inCI is the badge of a paused milestone with the fix of a held issue in CI.
+const inCI = milestoneBadge({ state: 'paused', inCI: true })
 
 // Utilities only (docs/contributing/web-ui.md, "Board"). A milestone's heading wraps; on
 // phones its links are 44 px high. The columns are Board.vue's.
@@ -44,7 +49,8 @@ const section = 'mt-9 min-w-0 first:mt-0'
         <ExtLink :href="m.webURL" :class="tap">{{ m.title }}</ExtLink>
       </h2>
       <span class="faint whitespace-nowrap">%{{ m.iid }}</span>
-      <Badge v-if="m.spec?.status.autopilot && autopilotWaitingFor(m.spec.status.autopilot, m.tasks)" tone="progress">
+      <Badge v-if="m.spec?.status.autopilot?.phase === 'Paused' && pausedInCI('paused', m.work)" :tone="inCI.tone">{{ inCI.label }}</Badge>
+      <Badge v-else-if="m.spec?.status.autopilot && autopilotWaitingFor(m.spec.status.autopilot, m.tasks)" tone="progress">
         Autopilot waiting for #{{ autopilotWaitingFor(m.spec.status.autopilot, m.tasks) }}
       </Badge>
       <Badge v-else-if="m.spec?.status.autopilot" :tone="apTone(m.spec.status.autopilot.phase)">
@@ -71,7 +77,7 @@ const section = 'mt-9 min-w-0 first:mt-0'
     </div>
 
     <PauseCardCompact
-      v-if="m.spec?.status.autopilot?.phase === 'Paused'"
+      v-if="m.spec?.status.autopilot && isStuck(m.spec.status.autopilot.phase, m.work)"
       class="mb-3"
       :kind="m.spec.status.autopilot.pauseKind"
       :reason="m.spec.status.autopilot.pausedReason"

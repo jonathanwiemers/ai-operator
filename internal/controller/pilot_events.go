@@ -33,7 +33,8 @@ import (
 // issue IID; nil or no entry: status only). ps is the pilot's status: a problem
 // with tries is a new event after each of them, once it had its effect and did
 // not help (tryOver), and says what was tried; until then it is no event.
-// Of these, wakePilot leaves out what waits for the end of an owner's pause.
+// Of these, wakePilot leaves out what waits for the end of an owner's pause or
+// of a fix.
 func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUntil time.Time, st *aiv1.AgentTask, issues map[int64]gitlab.Issue, tasks map[int64]*aiv1.AgentTask, lane bool,
 	stalls map[int64]stallEvidence, ps *aiv1.PilotStatus, now time.Time) []aiv1.PilotEvent {
 	if ps == nil {
@@ -99,7 +100,7 @@ func pilotEvents(spec aiv1.AgentProjectSpec, mh *aiv1.MainHealthStatus, gitLabUn
 		}
 		// Nothing changes while an owner does the fix by hand they chose.
 		toDo := problem.ToDo(aiv1.ProblemStatus{IssueIID: aiv1.ProblemIssue(ap), Kind: string(ap.PauseKind)}, st.Status.Prompts) != nil
-		if ev, ok := stalledEvent(spec, ap, tasks, now); ok && !toDo {
+		if ev, ok := stalledEvent(spec, ap, tasks, now); ok && !toDo && !(onlyHolds(ap) && anyOnItsWay(st)) {
 			about(ev)
 		}
 	}
@@ -385,7 +386,9 @@ const maxPilotEvents = 100
 // nobody, so nobody can run up pods by flapping a label. A new head, reason,
 // try or owner's action is a new key. During an owner's pause, what waits for
 // its end (waitsForOwnersPause) wakes nobody, and all such keys are forgotten,
-// also of events that the pause hides: they are new after it.
+// also of events that the pause hides: they are new after it. So it is with a
+// held issue while a run or a pipeline works on its fix (waitsForTheFix): a
+// failure on the same head wakes the pilot again.
 // A new event gets the similar past cases (addPastCases); st and tasks are as
 // for pilotEvents.
 func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.AgentTask, events []aiv1.PilotEvent, tasks map[int64]*aiv1.AgentTask) error {
@@ -402,8 +405,11 @@ func (r *AgentProjectReconciler) wakePilot(ctx context.Context, st, coord *aiv1.
 	}
 	src, observed := &coord.Spec.Source, coord.Status.Run.ObservedRunRequest
 	handed := len(src.PilotEvents)
-	waits := func(ev aiv1.PilotEvent) bool { return waitsForOwnersPause(st, ev.Key, ev.IssueIID) }
-	kept := slices.DeleteFunc(slices.Clone(had), func(k string) bool { return waitsForOwnersPause(st, k, keyIssue(k)) })
+	waitsKey := func(key string, iid int64) bool {
+		return waitsForOwnersPause(st, key, iid) || waitsForTheFix(st, tasks, key, iid)
+	}
+	waits := func(ev aiv1.PilotEvent) bool { return waitsKey(ev.Key, ev.IssueIID) }
+	kept := slices.DeleteFunc(slices.Clone(had), func(k string) bool { return waitsKey(k, keyIssue(k)) })
 	events = slices.DeleteFunc(slices.Clone(events), waits)
 	src.PilotEvents = slices.DeleteFunc(slices.Clone(src.PilotEvents), func(ev aiv1.PilotEvent) bool {
 		return ev.Request <= observed && waits(ev) // one it still looks at stays

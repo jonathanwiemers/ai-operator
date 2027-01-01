@@ -41,6 +41,7 @@ import { needsOpen } from '../needsOpen'
 import { nowAndNext, nowStripText, projectNowAndNext } from '../nowAndNext'
 import NowRail from '../components/NowRail.vue'
 import { pausePrompt } from '../pauseCard'
+import { isStuck } from '../projectState'
 import { problemFromHash } from '../problemThread'
 import {
   dayEndCursor,
@@ -284,10 +285,11 @@ watch(
 )
 const canSteer = computed(() => !!milestone.value?.permissions?.steer)
 
-// paused: the loaded milestone's paused autopilot (the Issues tab's card).
+// paused: the loaded milestone's paused autopilot (the Issues tab's card), not while
+// the fix of a held issue is in CI.
 const paused = computed(() => {
   const m = milestone.value
-  return m?.autopilot?.phase === 'Paused' ? m : null
+  return m && isStuck(m.autopilot?.phase, m.work) ? m : null
 })
 
 // pauseProps: the compact pause card's props (the Issues tab).
@@ -372,7 +374,7 @@ const title = computed(() => {
 })
 
 // pauseWaits: the pause of the milestone is in the Inbox.
-const pauseWaits = computed(() => projectInbox.value.some((i) => i.milestoneIID === milestoneIID.value && !!i.pauseKind && !i.hold))
+const pauseWaits = computed(() => !!milestone.value?.inbox?.some((i) => !!i.pauseKind && !i.hold))
 
 // status: a milestone's one status, the header's eyebrow (decision 4); a
 // project has none.

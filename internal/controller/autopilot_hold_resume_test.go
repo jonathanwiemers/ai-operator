@@ -1,12 +1,16 @@
 package controller
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	aiv1 "github.com/jonathanwiemers/ai-operator/api/v1alpha1"
 	"github.com/jonathanwiemers/ai-operator/internal/gitlab"
+	"github.com/jonathanwiemers/ai-operator/internal/gitlab/gitlabfake"
 )
 
 // heldRed is a milestone at limit 2 with #1 held for its red CI on sha-1.
@@ -220,4 +224,46 @@ func TestAutopilotHoldCIRedLiftsWhenTheHeadPipelineTurnsGreen(t *testing.T) {
 	if got := e.states(); got[1] != merged || e.autopilot().Phase != aiv1.AutopilotRunning {
 		t.Fatalf("#1 lands once its hold ended: %v %+v", got, e.autopilot())
 	}
+}
+
+// unreadableMRs is a GitLab that answers no read of a merge request.
+type unreadableMRs struct{ *gitlabfake.Fake }
+
+func (unreadableMRs) GetMergeRequest(context.Context, string, int64) (*gitlab.MergeRequest, error) {
+	return nil, errors.New("GitLab is down")
+}
+
+// A held issue whose fix is reviewed is on its way while its pipeline runs: the
+// hold stays, with the time, and goes once the pipeline is green.
+func TestAutopilotHoldOnItsWayWhileThePipelineRuns(t *testing.T) {
+	e := newParallelEnv(t, 2, false)
+	e.reconcile()
+	e.reconcile()
+	e.finishRun(1, "sha-1", func(r *aiv1.RunStatus) { r.BlockingFindings = 1 })
+	e.reconcile()
+	if h := e.wantHeld("findings hold #1", 1, aiv1.PauseFindings); h.OnItsWaySince != nil {
+		t.Fatalf("nothing is fixed yet: %+v", h)
+	}
+	name := e.finishRun(1, "sha-1b", func(r *aiv1.RunStatus) { r.BlockingFindings = 0 })
+	pid := e.gl.AddPipeline("sha-1b", "agent/sha-1b", "running")
+	e.gl.SetLabels(1, "ai-generated", "agent::working")
+	e.patchStatus(name, func(s *aiv1.AgentTaskStatus) { s.CI = nil })
+	e.reconcile()
+	h := e.wantHeld("the hold stays", 1, aiv1.PauseFindings)
+	if h.OnItsWaySince == nil {
+		t.Fatalf("only the pipeline is missing: %+v", h)
+	}
+	since := h.OnItsWaySince.Time
+	later := time.Now().Add(time.Minute)
+	e.r.Now = func() time.Time { return later }
+	newGitLab := e.r.NewGitLab
+	e.r.NewGitLab = func(string, string) gitlab.API { return unreadableMRs{e.gl} }
+	e.reconcileFailing()
+	if h = e.wantHeld("GitLab cannot be read", 1, aiv1.PauseFindings); h.OnItsWaySince == nil || !h.OnItsWaySince.Time.Equal(since) {
+		t.Fatalf("the time is kept: %v, want %v", h.OnItsWaySince, since)
+	}
+	e.r.NewGitLab = newGitLab
+	e.gl.SetPipelineStatus(pid, "success")
+	e.reconcile()
+	e.wantUnheld("green", 1, "▶️ #1 goes on: #1 is reviewed and green again")
 }

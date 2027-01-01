@@ -150,6 +150,16 @@ func TestProblemReportShowsResultsAndProgress(t *testing.T) {
 	}
 }
 
+// Once the fix is in CI the operator has it, also while a question is open.
+func TestProblemStatusOfAFixInCI(t *testing.T) {
+	tasks := heldQueue(handedOver(time.Hour))
+	tasks[0].Status.Autopilot.Items[0].Hold.OnItsWaySince = ptrAgo(time.Minute)
+	tasks[0].Status.Prompts = []aiv1.Prompt{ask(12, nil)}
+	if got := problemStatus(&tasks[0], nil, 12); got != ProblemActing {
+		t.Errorf("status %q, want %q", got, ProblemActing)
+	}
+}
+
 func TestProblemStatusWaitsOnlyWhenHandedOver(t *testing.T) {
 	now := metav1.Now()
 	for name, c := range map[string]struct {

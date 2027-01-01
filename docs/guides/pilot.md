@@ -24,7 +24,7 @@ spec through it, and the retrospective it writes at the end.
 - **It asks you.** Everything else becomes a
   [prompt](../concepts/glossary.md#prompt) to the
   [owners](owners-and-pings.md): a question with two to four options, one
-  recommended and one "Do nothing". When it cannot get further, the problem is
+  recommended and one "Do nothing". It does not ask about a held issue while a run works on it or its [fix is in CI](pauses.md#pause-or-hold). When it cannot get further, the problem is
   [handed over](when-you-are-needed.md) to them, once.
 - **It sums up.** When the milestone is done, it writes the
   [retrospective](#the-retrospective).

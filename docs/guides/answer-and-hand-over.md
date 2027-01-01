@@ -70,7 +70,7 @@ Every closed question says who closed it and why:
 | *Answered by @login* | An owner answered, with the choice. |
 | *Taken by the operator, no owner answered within …* | Nobody answered in time, so the recommended answer was [taken](when-you-are-needed.md#answers-taken-without-you). |
 | *Handled by the pilot* | The pilot closed it, with the cause. |
-| *Resolved on its own: <cause>* | The cause went away: main is green again, the issue was merged or closed, the agent ran again without the answer, the budget is no longer short, the pause ended, CI is green again so the hold lifted, or the milestone moved on. |
+| *Resolved on its own: <cause>* | The cause went away: main is green again, the issue was merged or closed, the agent ran again without the answer, the budget is no longer short, the pause ended, the cause was fixed and only its pipeline runs, CI is green again so the hold lifted, or the milestone moved on. |
 | *Replaced by Q14* | A newer question of the same kind and subject took its place. The label links to it. |
 | *Expired: nobody answered in time* | The proposal ran out of time. |
 

@@ -8,15 +8,16 @@ import { answer } from './fixtures'
 import { planReady } from './fixtures/plans'
 import { inbox } from './fixtures/rail'
 import { features } from './fixtures/session'
+import type { InboxResponse } from '../src/generated/views'
 
-const inboxBody = { ...inbox, items: [...inbox.items, planReady] }
+const withReady: InboxResponse = { ...inbox, items: [...inbox.items, planReady] }
 // Plan pages need the plans feature.
 const withPlans = { features: [...features.features, { name: 'plans' }] }
 
 // open shows path with the API answered from the fixtures (GET only), the
 // Inbox with the ready plan appended after the task items, and the plans
 // feature on.
-async function open(page: Page, baseURL: string | undefined, path: string) {
+async function open(page: Page, baseURL: string | undefined, path: string, inboxBody: InboxResponse = withReady) {
   const origin = new URL(baseURL ?? '').origin
   const problems: string[] = []
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -56,6 +57,16 @@ test('a ready plan shows in the Inbox and opens the plan page@1280', async ({ pa
   await row.getByRole('link', { name: /Plan ready/ }).click()
   await expect(page).toHaveURL(/\/projects\/team-a\/tools-foo\/plans\/plan-wait$/)
   await expect(page.locator('main [data-plan-phase]')).toHaveText('Starting')
+  expect(problems).toEqual([])
+})
+
+// A plan whose last turn failed is no ready plan.
+test('a stopped plan says so, and why@1280', async ({ page, baseURL }) => {
+  const stopped = { ...planReady, failed: true, reason: "The turn did not finish: the plan's budget is used" }
+  const problems = await open(page, baseURL, '/inbox', { ...inbox, items: [stopped] })
+  await expect(planRow(page)).toContainText('Plan stopped · CSV export on the Metrics page')
+  await expect(planRow(page)).toContainText(stopped.reason)
+  await expect(planRow(page)).not.toContainText('Plan ready')
   expect(problems).toEqual([])
 })
 

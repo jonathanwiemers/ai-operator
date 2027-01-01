@@ -14,7 +14,7 @@ import { live } from '../live'
 import { milestoneRowKey, QUEUE_TABLE_PX, rowGroupClass, stackGroupClass } from '../milestoneRows'
 import { commandAnswer, type CommandAnswer } from '../pauseCard'
 import { confirmText, inOrder, menuMoves, moveCommand, moved, queueActions, queueStateLabel, queueTone, reports } from '../projectQueue'
-import { rowWork } from '../projectState'
+import { pausedInCI, rowWork } from '../projectState'
 import { queueTable } from '../queueTable'
 import type { MilestoneRow } from '../types'
 import { useDraggable } from 'vue-draggable-plus'
@@ -302,7 +302,7 @@ onBeforeUnmount(stopDrag)
           </template>
           <!-- Why it paused: untrusted markdown, two lines that open on tap;
                refs and code tokens wrap anywhere. -->
-          <template v-if="e.state === 'paused' && e.pausedReason" #below>
+          <template v-if="e.state === 'paused' && e.pausedReason && !pausedInCI(e.state, e.work)" #below>
             <Truncated class="min-w-0 text-xs text-(--text-2) [overflow-wrap:anywhere] [&_code]:whitespace-normal" :lines="2" data-queue-reason>
               <Markdown mode="inline" :text="e.pausedReason" />
             </Truncated>

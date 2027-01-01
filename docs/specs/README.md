@@ -126,6 +126,7 @@ git history does; otherwise "no milestone".
 61. [Desk: tables and the map show each run's state in the same words and colours](desk-one-state.spec.md) — A field `work` for every issue and milestone from the same Go code as the project's state, one web module for words and colours, one line under a title where something goes on, and orange for what needs you only. Issue #1274.
 62. [Desk: Back and Next stay in place while you review a plan's decisions](plan-decision-buttons.spec.md) — The decision window keeps its top edge and has *Back* and *Next* (*Send* at the end) under the title, every step starts at its top, and a double click on the last *Next* does not send, with a steering log. Issue #1281.
 63. [Desk: an owner's answer always takes effect, or says what is left to do](desk-answers-take-effect.spec.md) — An option done by hand says so and stays as a to-do, the pilot can edit an issue and make one wait for another, an answer over the budget is used, and a failed plan turn keeps the answers and can be sent again. Milestone: no milestone.
+64. [Desk: "Needs you" only when you are needed, and what is really going on otherwise](desk-real-state.spec.md) — A held issue whose fix is in CI says *In CI* and needs nobody, with its milestone; a question to do nothing hands nothing over; each need says what to decide, what it blocks and how long it waits; and a failed plan turn is *Plan stopped*, with a steering log. Milestone: Desk: "Needs you" only when you are needed, and what is really going on otherwise.
 
 ## Research
 

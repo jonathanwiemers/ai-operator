@@ -111,9 +111,9 @@ func (r *AgentProjectReconciler) postProposals(ctx context.Context, gl gitlab.AP
 	opened := slices.Clone(ps.OpenedIssues)
 	fromChat := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID == 0 })
 	fromRuns := slices.DeleteFunc(slices.Clone(ps.Proposed), func(p aiv1.PilotProposal) bool { return p.ChatMessageID != 0 })
-	fromRuns, later, dropped := inOwnersPause(st, coord, fromRuns)
+	fromRuns, later, dropped := outdated(st, coord, fromRuns)
 	for _, p := range dropped {
-		log.FromContext(ctx).Info("the pilot's assessment is dropped: an owner's pause is on, it looks again after it", "task", coord.Name, "source", p.Source)
+		log.FromContext(ctx).Info("the pilot's assessment is dropped: an owner's pause is on or the issue is fixed and in CI, it looks again after that", "task", coord.Name, "source", p.Source)
 	}
 	if spec.Pilot.AutonomyOf(coord) == aiv1.PilotManaged {
 		var left []aiv1.PilotProposal

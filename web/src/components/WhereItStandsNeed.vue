@@ -5,20 +5,30 @@ import { computed, ref } from 'vue'
 import { chatPostError } from '../api'
 import { alertColor } from '../badgeTone'
 import { postTaskChat } from '../client'
+import { absTime } from '../format'
+import { useNow } from '../live'
+import { restLine, waitsLine } from '../needText'
 import { promptKey } from '../promptCard'
-import type { MilestoneView } from '../types'
+import type { InboxItem, MilestoneView } from '../types'
 import type { Need } from '../whereItStands'
 import Markdown from './Markdown.vue'
 import PauseCard from './PauseCard.vue'
 import PromptCard from './PromptCard.vue'
-import RelTime from './RelTime.vue'
 
 // WhereItStandsNeed is one need of the Where it stands card with its
-// remedies: the pause or hold through PauseCard, the open questions through
-// PromptCard, a proposal with Accept and Reject (D945-P3). The cards are
-// unanchored: the problem thread keeps the #prompt- anchors. A new pause
-// (since, where it is known) or hold gets a new card.
-const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; need: Need; since?: string }>()
+// remedies: what it blocks and how long it waits (needText.ts), the open
+// questions through PromptCard, the pause or hold through PauseCard, a
+// proposal with Accept and Reject (D945-P3). The cards are unanchored: the
+// problem thread keeps the #prompt- anchors. A new pause
+// (since, where it is known) or hold gets a new card. item is the Inbox item it is
+// shown for, else the milestone's own.
+const props = defineProps<{ namespace: string; name: string; milestone: MilestoneView; need: Need; since?: string; item?: InboxItem }>()
+
+const now = useNow()
+const rest = computed(() => {
+  const item = props.item ?? (props.need.kind === 'problem' ? props.need.problem.item : undefined)
+  return item ? restLine(item, now.value) : ''
+})
 
 // Accept and Reject send the pilot task the chat command the chat's buttons
 // did; only owners with the chat grant get them.
@@ -48,14 +58,17 @@ const chip = { color: 'neutral', variant: 'outline', size: 'sm' } as const
 
 <template>
   <div v-if="need.kind === 'problem'" class="grid min-w-0 gap-2.5" :data-need="need.key">
+    <p v-if="rest" class="m-0 text-meta text-(--text-2)" data-need-rest>{{ rest }}</p>
+    <PromptCard v-for="q in need.problem.prompts" :key="promptKey(q)" :namespace="namespace" :name="name" :prompt="q" unanchored />
     <PauseCard v-if="need.problem.paused" :key="`pause-${since}`" :since="since" :namespace="namespace" :name="name" :milestone="milestone" unanchored />
     <PauseCard v-else-if="need.problem.hold" :key="`hold-${need.problem.hold.since}`" :namespace="namespace" :name="name" :milestone="milestone" :hold="need.problem.hold" unanchored />
-    <PromptCard v-for="q in need.problem.prompts" :key="promptKey(q)" :namespace="namespace" :name="name" :prompt="q" unanchored />
+    <!-- Its page has the way out. Untrusted: markdown without HTML. -->
+    <Markdown v-if="!need.problem.paused && !need.problem.hold && !need.problem.prompts.length && need.problem.item" class="min-w-0 wrap-anywhere" :text="need.problem.item.question || need.problem.item.reason" />
   </div>
   <div v-else class="grid min-w-0 gap-2 text-meta" :data-need="need.key" :data-proposal="need.proposal.id">
     <div class="flex flex-wrap items-baseline gap-x-2">
       <b>🧭 P{{ need.proposal.id }}</b>
-      <RelTime v-if="need.proposal.postedAt" class="faint ml-auto text-xs" :time="need.proposal.postedAt" />
+      <time v-if="need.proposal.postedAt" class="muted ml-auto text-xs" :datetime="need.proposal.postedAt" :title="absTime(need.proposal.postedAt)">{{ waitsLine({ kind: 'proposal', at: need.proposal.postedAt }, now) }}</time>
     </div>
     <!-- The summary is the pilot's untrusted text: markdown without HTML. -->
     <Markdown class="min-w-0 wrap-anywhere" :text="need.proposal.summary" />

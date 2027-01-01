@@ -50,6 +50,29 @@ func ToDo(e aiv1.ProblemStatus, prompts []aiv1.Prompt) *aiv1.Prompt {
 	return nil
 }
 
+// Question is the newest open question about problem e, or for its budget or
+// companion, that waits for an owner, nil without one: one of prompts, those of
+// its milestone or queue, or of agents, the questions of its issue's agent.
+func Question(e aiv1.ProblemStatus, prompts, agents []aiv1.Prompt) *aiv1.Prompt {
+	var newest *aiv1.Prompt
+	add := func(q *aiv1.Prompt) {
+		// One without a time is not in GitLab yet.
+		if !q.State.Closed() && !AnswerAhead(*q) && (newest == nil || q.PostedAt == nil || newest.PostedAt != nil && !q.PostedAt.Before(newest.PostedAt)) {
+			newest = q
+		}
+	}
+	for i := range prompts {
+		k := prompts[i].Source.Kind
+		if About(e, prompts[i]) || (k == aiv1.PromptBudget || k == aiv1.PromptCompanionMissing) && ActsOn(e, prompts[i]) {
+			add(&prompts[i])
+		}
+	}
+	for i := range agents {
+		add(&agents[i])
+	}
+	return newest
+}
+
 // AnswerAhead reports whether the operator will still take q's recommended
 // answer by itself. One that is due and has not lapsed is taken on a next poll.
 func AnswerAhead(q aiv1.Prompt) bool { return q.AnswerAt != nil && !q.AnswerLapsed }

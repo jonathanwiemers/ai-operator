@@ -94,6 +94,22 @@ export const workCases: Case[] = [
     hold: { kind: 'runFailed', reason: 'The run failed twice.', since: ago(20) },
   },
   {
+    // Still held, but the cause is fixed: only its pipeline runs.
+    iid: 311,
+    stage: 'ci',
+    lane: 'held',
+    column: 'ci',
+    work: {
+      state: 'waiting',
+      wait: { kind: 'ci', issueIID: 311, milestoneIID: 12, since: ago(4), started: true, done: 9, total: 12 },
+      held: { kind: 'ciRed', reason: 'CI failed 3 times', since: ago(60), fixedAt: ago(4) },
+    },
+    word: 'In CI',
+    tone: 'progress',
+    line: 'Fixed, 9 of 12 jobs done. Merges by itself when green. Was held for 56m: CI failed 3 times',
+    hold: { kind: 'ciRed', reason: 'CI failed 3 times', since: ago(60) },
+  },
+  {
     iid: 307,
     stage: 'failed',
     lane: 'held',
@@ -142,6 +158,22 @@ export const workMilestone: MilestoneView = {
   ),
   spec: { ...checkoutMilestone.spec, status: { ...checkoutMilestone.spec.status, autopilot: { ...checkoutMilestone.spec.status.autopilot!, items: workCases.map(spec) } } },
   tasks: workCases.map(task),
+}
+
+// Paused only since its one running issue is held, whose fix is in CI: nobody is needed.
+const fixed = workCases.find((c) => c.work.held)!
+const ofFixed = [308, 309, fixed.iid]
+export const fixedMilestone: MilestoneView = {
+  ...workMilestone,
+  state: 'paused',
+  work: { ...fixed.work, wait: { ...fixed.work.wait!, nextIID: 309 } },
+  issues: workMilestone.issues.filter((i) => ofFixed.includes(i.iid)),
+  autopilot: {
+    ...queue(workMilestone.autopilot!.items.filter((i) => ofFixed.includes(i.iid)), workMilestone)!,
+    phase: 'Paused', pauseKind: 'stuck', pausedReason: 'Every running issue is held',
+    holds: [{ iid: fixed.iid, title: title(fixed.iid), kind: 'ciRed', reason: fixed.hold!.reason, since: ago(60), exits: [] }],
+  },
+  tasks: [task(fixed)],
 }
 
 // 20 merged issues and one at work (A7).

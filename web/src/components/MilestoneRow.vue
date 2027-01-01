@@ -5,7 +5,7 @@ import RelTime from './RelTime.vue'
 import UProgress from '@nuxt/ui/components/Progress.vue'
 import { costTooltip } from '../format'
 import { measuredLabel, totalsLabel, totalsTooltip } from '../lines'
-import { leftoversLabel, progressBar, progressUI, rowCost, rowTokens, stateTone } from '../milestoneRows'
+import { leftoversLabel, progressBar, progressUI, milestoneBadge, rowCost, rowTokens } from '../milestoneRows'
 import type { WorkState } from '../generated/views'
 import { useNow } from '../live'
 import { stateLine } from '../projectState'
@@ -43,6 +43,7 @@ const project = computed(() => ({
   name: 'stream-project' as const,
   params: { namespace: props.row.namespace, name: props.row.project },
 }))
+const badge = computed(() => milestoneBadge(props.row))
 const bar = computed(() => progressBar(props.row.progress, String(props.row.title || props.row.iid)))
 const measured = computed(() => measuredLabel(props.row.mergedLines))
 const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
@@ -67,8 +68,8 @@ const num = 'text-right whitespace-nowrap text-(--text-2) tabular-nums'
     </span>
     <span class="flex shrink-0 flex-wrap items-center gap-x-1.5">
       <slot name="state">
-        <Badge :tone="stateTone(row.state)" :title="row.needsYou ? 'Needs you: see the Inbox' : undefined">
-          {{ row.state }}
+        <Badge :tone="badge.tone" :title="row.needsYou ? 'Needs you: see the Inbox' : undefined">
+          {{ badge.label }}
         </Badge>
         <span v-if="row.needsYou && work?.state !== 'needsYou'" class="text-xs whitespace-nowrap text-(--tone-warning-fg)">needs you</span>
       </slot>

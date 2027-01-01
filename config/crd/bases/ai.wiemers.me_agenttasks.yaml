@@ -1678,6 +1678,15 @@ spec:
                               description: MergeCause is AutopilotStatus.MergeCause
                                 for a mergeRequest hold.
                               type: string
+                            onItsWaySince:
+                              description: |-
+                                OnItsWaySince is when the operator saw that the cause of the hold is
+                                fixed and the merge gate lacks only the end of a pipeline: of the
+                                pushed head, or of a companion's. The issue then needs nobody. The hold
+                                stays until the gate passes. Empty while that is not so; checked every
+                                poll.
+                              format: date-time
+                              type: string
                             reason:
                               description: Reason says what holds the issue, for the
                                 tracking issue and the Desk.
@@ -2110,6 +2119,15 @@ spec:
                           mergeCause:
                             description: MergeCause is AutopilotStatus.MergeCause
                               for a mergeRequest hold.
+                            type: string
+                          onItsWaySince:
+                            description: |-
+                              OnItsWaySince is when the operator saw that the cause of the hold is
+                              fixed and the merge gate lacks only the end of a pipeline: of the
+                              pushed head, or of a companion's. The issue then needs nobody. The hold
+                              stays until the gate passes. Empty while that is not so; checked every
+                              poll.
+                            format: date-time
                             type: string
                           reason:
                             description: Reason says what holds the issue, for the
@@ -6038,6 +6056,7 @@ spec:
                       - issueDone
                       - replaced
                       - ciGreen
+                      - causeFixed
                       type: string
                     context:
                       description: Context is markdown evidence for the question.

@@ -22,6 +22,8 @@ func TestLooseSection(t *testing.T) {
 	waiting, timed := ask(12, nil), ask(12, ptrAgo(-time.Hour))
 	lapsed, closed := ask(12, ptrAgo(time.Hour)), ask(12, nil)
 	lapsed.AnswerLapsed, closed.State = true, aiv1.PromptAnswered
+	fixed := *over
+	fixed.Kind = "fixed"
 	for name, tc := range map[string]struct {
 		state   aiv1.AutopilotItemState
 		held    bool
@@ -37,6 +39,7 @@ func TestLooseSection(t *testing.T) {
 		"handed over":                  {state: active, held: true, problem: over, want: LooseSectionNeedsYou, needs: 1},
 		"handed over without a hold":   {state: active, problem: over, want: LooseSectionNeedsYou, needs: 1},
 		"handed over while pending":    {state: pending, problem: over, want: LooseSectionNeedsYou, needs: 1},
+		"handed over, then fixed":      {state: active, held: true, problem: &fixed, want: LooseSectionWorking},
 		"left by an owner":             {state: active, held: true, problem: leftBy, want: LooseSectionNeedsYou},
 		"in work":                      {state: active, held: true, problem: inWork, want: LooseSectionOnIt},
 		"held, not recorded yet":       {state: active, held: true, want: LooseSectionOnIt},
@@ -59,6 +62,9 @@ func TestLooseSection(t *testing.T) {
 			it := aiv1.AutopilotItem{IID: 12, State: tc.state}
 			if tc.held {
 				it.Hold = &aiv1.ItemHold{Kind: aiv1.PauseCIRed, Reason: "CI is red", Since: ago(time.Hour)}
+			}
+			if tc.problem == &fixed {
+				it.Hold.OnItsWaySince = ptrAgo(0)
 			}
 			qt := &aiv1.AgentTask{Spec: aiv1.AgentTaskSpec{Type: aiv1.TaskTypeQueue}, Status: aiv1.AgentTaskStatus{Prompts: tc.prompts,
 				Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotRunning, Items: []aiv1.AutopilotItem{it}}}}

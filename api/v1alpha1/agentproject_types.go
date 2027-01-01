@@ -733,7 +733,8 @@ type PilotSpec struct {
 
 	// EscalateAfter is how long any problem of an autopilot milestone or of
 	// the loose issues queue may stay without progress before the owners are
-	// asked. 0 turns that off; the other reasons to ask them stay.
+	// asked. 0 turns that off; the other reasons to ask them stay, and a
+	// question that recommends to do nothing then asks them at once.
 	// +kubebuilder:default="2h"
 	// +optional
 	EscalateAfter *metav1.Duration `json:"escalateAfter,omitempty"`

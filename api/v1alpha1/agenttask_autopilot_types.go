@@ -742,6 +742,14 @@ type ItemHold struct {
 	// +optional
 	ResumeWhenReady bool `json:"resumeWhenReady,omitempty"`
 
+	// OnItsWaySince is when the operator saw that the cause of the hold is
+	// fixed and the merge gate lacks only the end of a pipeline: of the
+	// pushed head, or of a companion's. The issue then needs nobody. The hold
+	// stays until the gate passes. Empty while that is not so; checked every
+	// poll.
+	// +optional
+	OnItsWaySince *metav1.Time `json:"onItsWaySince,omitempty"`
+
 	// MergeCause is AutopilotStatus.MergeCause for a mergeRequest hold.
 	// +optional
 	MergeCause string `json:"mergeCause,omitempty"`

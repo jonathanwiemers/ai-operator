@@ -17,6 +17,7 @@ import { closeUp, plainClick, stateLook, unnamed, type Room } from './face'
 import MapAgent from './MapAgent.vue'
 import MapDraft from './MapDraft.vue'
 import MapIssue from './MapIssue.vue'
+import { needName } from '../needText'
 import MapMerge from './MapMerge.vue'
 import MapMerged from './MapMerged.vue'
 import MapMark from './MapMark.vue'
@@ -76,8 +77,10 @@ const after = computed(() => comesAfter(props.card, text.value, props.lost))
 const said = computed(() => (props.form === 'work' ? saidOf(props.card as MapCard, props.now, props.parts) : undefined))
 const label = computed(() => {
   const states = said.value ? [workLabel(text.value.word, said.value)] : [text.value.word !== 'Held' && text.value.word]
-  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.change, (props.form === 'draft' || props.form === 'past') && text.value.line, text.value.jobs, after.value !== said.value?.says && after.value, !!props.card.projectInfo?.done && doneWords(props.card.projectInfo.done)].filter(Boolean).join(', ')}`
+  return `${[text.value.kind, text.value.ref, text.value.title].filter(Boolean).join(' ')}, ${[...states, text.value.change, (props.form === 'draft' || props.form === 'past') && text.value.line, text.value.jobs, after.value !== said.value?.says && after.value, !!props.card.projectInfo?.done && doneWords(props.card.projectInfo.done), ...asked.value].filter(Boolean).join(', ')}`
 })
+// asked is all that waits for an owner: a small card has no room for it.
+const asked = computed(() => (props.card.needs ?? []).map((n) => needName(n, props.now, props.card.title)))
 const inside = inject(insideKey, undefined)
 const to = computed(() => mapAt({ inside: inside?.value, at: props.card.id }))
 

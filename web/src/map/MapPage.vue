@@ -101,7 +101,7 @@ const wide = 'mx-auto w-full max-w-[1160px] px-5 max-tablet:px-4'
     </div>
     <div :class="wide" class="@container pt-6 pb-16">
       <p v-if="gone" class="mt-0 mb-5 text-map" role="status">This is no longer on the map. The page stays until you leave it.</p>
-      <div v-if="needs.length" class="mb-5" data-map-page-needs><MapCardNeeds :card="card as MapCard" :needs="needs" :most="needs.length" /></div>
+      <div v-if="needs.length" class="mb-5" data-map-page-needs><MapCardNeeds :card="card as MapCard" :needs="needs" :most="needs.length + 1" spare /></div>
       <component :is="parts[card.kind]" :card="card" :cards="cards" :links="links" :now="now" @act="(focus: Focus) => emit('act', card.id, focus)" />
     </div>
   </article>

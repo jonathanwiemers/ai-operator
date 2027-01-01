@@ -50,14 +50,14 @@ Only events after you opened the tab notify, never older ones.
 You send a message in a [plan](write-a-milestone.md#draft-it-in-the-desk)
 and close the Desk. When the agent has answered, you get **Plan ready ·
 <plan title>** with the start of its answer. If the turn did not finish,
-the text says why, for example "The turn did not finish: usage limit until
-…".
+you get **Plan stopped · <plan title>**, and the text says why, for example
+"The turn did not finish: usage limit until …".
 
 1. Open the account menu and choose **Notifications**.
 2. Check that *Plans ready* is on. Turn it off to keep plans quiet on this
    device.
 
-The plan also shows as *Plan ready* in your Inbox until you send your next
+The plan also shows as *Plan ready* or *Plan stopped* in your Inbox until you send your next
 message, create all its milestones, or delete it. Only you get it, as the
 sender of the message the agent answered. Other owners of the project don't.
 

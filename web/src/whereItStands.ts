@@ -1,7 +1,9 @@
 import { needsOpen } from './needsOpen.ts'
 import { nowAndNext } from './nowAndNext.ts'
 import { pauseKindLabel } from './pauseCard.ts'
+import { pausedInCI } from './projectState.ts'
 import type { MilestoneView, ProposalView } from './types'
+import { fixedLine, lower, stateWord } from './workState.ts'
 
 // Where it stands (R8 of docs/specs/desk-chat-feed.spec.md, Decision 8): the
 // milestone Cockpit's card under the text box. One line says the phase, the
@@ -13,7 +15,8 @@ type Problem = ReturnType<typeof needsOpen>['problems'][number]
 // Need is one thing that needs you: a problem (an issue's, iid 0 the
 // milestone's) with its pause, hold and open questions, or a proposal of
 // the pilot. text is its part of the line ("#919 needs you: CI is red"). A
-// problem the operator works on is listed last and says so.
+// problem the operator works on is listed last and says so; one whose fix is in
+// CI is none.
 export type Need =
   | { kind: 'problem'; key: string; text: string; problem: Problem }
   | { kind: 'proposal'; key: string; text: string; proposal: ProposalView }
@@ -37,6 +40,7 @@ function short(text: string | undefined): string {
 // autopilot shows its state (Planned).
 function phase(m: MilestoneView): string {
   const p = m.autopilot?.phase
+  if (pausedInCI(m.state, m.work)) return stateWord.inCI
   if (m.stored || m.state === 'done' || p === 'Done') return 'Done'
   if (p === 'Paused' || p === 'Off') return p
   if (m.state === 'waiting') return 'Waiting'
@@ -57,12 +61,23 @@ function subject(iid: number): string {
   return iid ? `#${iid}` : 'The milestone'
 }
 
-// problemReason: what the summary says is wrong, else the pause's or hold's
-// reason, else the first open question; the kind's title when all are empty.
+// problemReason: the question an owner is asked, else what the summary says is wrong, else the pause's or hold's
+// reason, else the first open question or the Inbox's reason; the kind's title
+// when all are empty.
 function problemReason(m: MilestoneView, p: Problem): string {
+  if (p.item?.question) return short(p.item.question)
   if (p.paused) return short(m.autopilot?.report?.summary?.what) || short(m.autopilot?.pausedReason) || pauseKindLabel(m.autopilot?.pauseKind)
   if (p.hold) return short(p.hold.report?.summary?.what) || short(p.hold.reason) || pauseKindLabel(p.hold.kind)
-  return p.prompts[0] ? short(p.prompts[0].question) : 'open questions'
+  return short(p.prompts[0]?.question ?? p.item?.reason) || 'open questions'
+}
+
+// says is what the line says of a problem: whether it needs you, or why not.
+function says(m: MilestoneView, p: Problem): string {
+  const report = p.paused ? m.autopilot?.report : p.hold?.report
+  if (!p.working) return 'needs you'
+  if (report?.leftByOwner) return 'was left as it is'
+  // An owner paused it, or each running issue has a problem of its own.
+  return p.paused && !p.iid && !report?.progress ? 'is paused' : 'has the operator on it'
 }
 
 // rank orders the needs: the pause, then holds, then questions, then
@@ -77,6 +92,9 @@ function rank(n: Need): number {
 // next says it ("#920 merging", "#921 reviewing · 4 min").
 const laneOrder = ['landing', 'ready', 'running', 'held', 'waiting']
 function waitsFor(m: MilestoneView, now: number): string {
+  // The phase says that it is in CI.
+  const ci = pausedInCI(m.state, m.work) && m.work?.wait
+  if (ci) return `#${ci.issueIID} ${lower(fixedLine(ci))}${ci.nextIID ? `, then #${ci.nextIID}` : ''}`
   const items = m.autopilot?.items ?? []
   const it = items
     .filter((i) => laneOrder.includes(i.lane))
@@ -91,10 +109,10 @@ function waitsFor(m: MilestoneView, now: number): string {
 export function whereItStands(m: MilestoneView, now: number): WhereItStands {
   const open = needsOpen(m)
   const needs: Need[] = [
-    ...open.problems.map((p): Need => ({
+    ...open.problems.filter((p) => !p.fixed || !p.working).map((p): Need => ({
       kind: 'problem',
       key: `issue-${p.iid}`,
-      text: `${subject(p.iid)} ${p.working ? 'has the operator on it' : 'needs you'}: ${problemReason(m, p)}`,
+      text: `${subject(p.iid)} ${says(m, p)}: ${problemReason(m, p)}`,
       problem: p,
     })),
     ...open.proposals.map((p): Need => ({

@@ -3,9 +3,10 @@
 // Texts are untrusted. No DOM here: node tests it.
 import type { MapCard } from '../generated/views'
 import { ciLabel, plural, relTime } from '../format.ts'
-import { activeText, capital, lower, shownState, since, stepWords, workLine } from '../workState.ts'
+import { activeText, capital, lower, mergesItself, shownState, since, stepWords, wasHeld, workLine } from '../workState.ts'
 import type { Parts } from './atWork'
 import type { Room } from './face'
+import { ciLine } from './describe.ts'
 import { jobsWords } from './jobs.ts'
 import { ofCard, releaseText, reviewLine, stepAt, stepsOf, type IssueStep, type StepKey } from './steps.ts'
 
@@ -59,6 +60,10 @@ export function saidOf(card: MapCard, now: number, parts?: Parts): WorkSaid {
   } else if (work?.run?.state === 'working') {
     out.says = agentSays(work.run.step)
     lasts(work.run.since)
+  } else if (work?.held) {
+    out.says = ciLine(work, now, facts.jobs)
+    detail('Next', mergesItself)
+    detail('Before', wasHeld(work.held))
   } else if (work?.state === 'inCI') {
     const { ci } = facts.run ?? {}
     out.says = !ci || ci === 'Pending' || ci === 'Running' ? 'The pipeline runs' : `The pipeline: ${ciLabel[ci].toLowerCase()}`

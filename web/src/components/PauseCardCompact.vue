@@ -38,6 +38,8 @@ const props = defineProps<{
   // hold: the card is the hold of issue ("#N is held"), not the milestone's
   // pause; its Resume (on the full card) lifts only that issue.
   hold?: boolean
+  // waits: how long it waits for an owner, as a line (needText.ts).
+  waits?: string
   // summary: the operator's explanation; its sentence is the title and the
   // kind a small label.
   summary?: ProblemReport['summary']
@@ -82,6 +84,7 @@ const way = computed(() => wayOutLine(props.exits))
       <p v-if="waiting" class="text-meta text-(--tone-info-fg)">A run is working on #{{ waiting }} now.</p>
       <Truncated v-if="way" class="faint text-meta" :text="way" />
       <p v-else-if="endsBy" class="faint text-meta">{{ endsBy }}</p>
+      <p v-if="waits" class="text-meta text-(--text-2)">{{ waits }}</p>
       <PromptCard
         v-if="prompt && namespace && projectName"
         compact

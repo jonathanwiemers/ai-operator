@@ -6,6 +6,7 @@ import {
   issueStateTone,
   issueTime,
   leftoversLabel,
+  milestoneBadge,
   milestoneColumns,
   milestoneRowKey,
   milestoneStatus,
@@ -51,6 +52,15 @@ test('sortInProgress: needs you, running, waiting, then paused and planned; serv
     [1, 2, 3, 4, 5, 6, 7, 8],
   )
   assert.deepEqual(sortInProgress([]), [])
+})
+
+test('a paused milestone with a fix in CI says In CI, and sorts with those that run', () => {
+  const work = { state: 'waiting', wait: { kind: 'ci', issueIID: 3 } }
+  assert.deepEqual(milestoneStatus({ state: 'paused', autopilot: { phase: 'Paused' }, work }), { label: 'In CI', tone: 'progress' })
+  assert.deepEqual(milestoneBadge({ state: 'paused', inCI: true }), { label: 'In CI', tone: 'progress' })
+  assert.deepEqual(milestoneBadge({ state: 'paused' }), { label: 'paused', tone: 'neutral' })
+  const rows = [row(1, 'paused'), { ...row(2, 'paused'), inCI: true }, row(3, 'running')]
+  assert.deepEqual(sortInProgress(rows).map((r) => r.iid), [2, 3, 1])
 })
 
 test('rowCost: a dash when the cost is unknown, never $0', () => {

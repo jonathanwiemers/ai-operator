@@ -8,7 +8,7 @@ import type { InboxResponse, IssueView, LooseIssues, MilestoneRow, OverviewView,
 import { a11yViolations, mockAPI, routes, toneOf, watch, widths, type Problems } from './desk'
 import { answer, now } from './fixtures'
 import { ago, cost } from './fixtures/clock'
-import { limited, quiet, quietMilestone, workCases, workMilestone } from './fixtures/workStates'
+import { limited, quiet, quietMilestone, workCases, workMilestone, fixedMilestone } from './fixtures/workStates'
 
 const shop = '/projects/team-a/shop'
 const none = new URLSearchParams()
@@ -66,7 +66,9 @@ for (const size of widths) {
         const to = c.word === 'Needs you' ? `${shop}/milestones/12?tab=cockpit#issue-${c.iid}` : `${shop}/tasks/shop-${c.iid}-implement`
         await expect(row(c.iid).locator('[data-work-line]')).toHaveAttribute('href', to)
         await below(row(c.iid), row(c.iid).locator('.row-link'), row(c.iid).locator('[data-work-line]'))
-        if (c.hold) await expect(lane(c.iid).locator('[data-hold]')).toContainText(c.hold.reason)
+        // Once it is fixed, its line says what it was held for.
+        if (c.work.held) await expect(lane(c.iid).locator('[data-hold]')).not.toContainText(c.hold!.reason)
+        else if (c.hold) await expect(lane(c.iid).locator('[data-hold]')).toContainText(c.hold.reason)
       }
       for (const iid of quiet) {
         await expect(row(iid)).toHaveCount(1)
@@ -77,6 +79,41 @@ for (const size of widths) {
       await expect(lane(limited.iid).locator('[data-waiting]')).toHaveCount(0)
       await noSideways(page)
       expect(await a11yViolations(page, words)).toEqual([])
+      clean(problems)
+    })
+
+    // R5, R6 and R8 of "Desk: 'Needs you' only when an owner is needed": still held
+    // and paused, but the fix is in CI.
+    test(`a milestone whose fix is in CI needs nobody ${at}`, async ({ page, baseURL }) => {
+      const problems = await open(page, baseURL, `${shop}/milestones/12?tab=cockpit`, size, colorScheme, { [`${shop}/milestones/12`]: fixedMilestone })
+      const status = page.locator('main [data-stream-status]')
+      await expect(status).toHaveText('In CI')
+      await expect(status).toHaveCSS('color', await toneOf(page, 'progress'))
+      const stands = page.locator('main [data-where-it-stands]')
+      await expect(stands.locator('[data-where-line]')).toHaveText('In CI · 1/3 merged · #311 fixed, 9 of 12 jobs done, then #309')
+      await expect(stands.locator('[data-need], [data-where-row], [data-pause-card]')).toHaveCount(0)
+      // The tab has no number, also for a screen reader.
+      await expect(page.locator('main').getByRole('link', { name: 'Cockpit', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(stands.getByText(/needs you/i)).toHaveCount(0)
+      await noSideways(page)
+      expect(await a11yViolations(page, ['main [data-stream-status]', 'main [data-where-it-stands]'])).toEqual([])
+      clean(problems)
+    })
+
+    // R8 there: no pause card on the Issues tab and on the project's board either.
+    test(`a milestone whose fix is in CI shows no pause card ${at}`, async ({ page, baseURL }) => {
+      const detail = fixture<ProjectDetail>(shop)
+      const boards: ProjectDetail = { ...detail, milestones: detail.milestones.map((m) => (m.iid === 12 ? { ...m, spec: { ...m.spec!, status: { ...m.spec!.status, autopilot: { ...m.spec!.status.autopilot!, phase: 'Paused', pauseKind: 'stuck', pausedReason: 'Every running issue is held' } } }, work: fixedMilestone.work } : m)) }
+      const problems = await open(page, baseURL, `${shop}/milestones/12`, size, colorScheme, { [`${shop}/milestones/12`]: fixedMilestone, [shop]: boards })
+      await expect(page.locator('main [data-stream-status]')).toHaveText('In CI')
+      await expect(page.locator('main [data-issue]').first()).toBeVisible()
+      await expect(page.getByText('Every running issue is held')).toHaveCount(0)
+      await page.goto(`${shop}?tab=milestones&view=issues`)
+      const board = page.locator('main [data-board-milestone]').filter({ hasText: '%12' })
+      await expect(board.getByText('In CI', { exact: true }).first()).toHaveCSS('color', await toneOf(page, 'progress'))
+      await expect(board.getByText('Autopilot paused')).toHaveCount(0)
+      await expect(page.getByText('Every running issue is held')).toHaveCount(0)
+      await noSideways(page)
       clean(problems)
     })
 

@@ -17,6 +17,9 @@ import (
 // handOver is handOverCause, or HandOverToDo while an owner does the fix by hand
 // they chose: then only a new cause asks them anything, not that nothing moves.
 func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
+	if at := problem.FixedAt(p.st, e.IssueIID); at != nil && e.Kind != string(aiv1.PauseMainRed) {
+		return p.handOverFixed(e, at.Time)
+	}
 	toDo := problem.ToDo(e, p.st.Status.Prompts) != nil
 	if e.HandedOverFor == aiv1.HandOverToDo {
 		clearHandOver(&e) // decided anew on each poll
@@ -28,11 +31,29 @@ func (p problemRecord) handOver(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	return why
 }
 
+// handOverFixed is handOver of a problem whose issue is on its way since at:
+// it needs nobody, whatever it was handed over for before, unless its pipeline
+// does not move for pilot.escalateAfter. That counts from at, so an older
+// hand-over is taken back, and ends once the pipeline moves.
+func (p problemRecord) handOverFixed(e aiv1.ProblemStatus, at time.Time) aiv1.HandOverReason {
+	if e.LeftByOwner || ownerPaused(p.st.Status.Autopilot) || slices.ContainsFunc(p.openPrompts(e), problem.AnswerAhead) {
+		return ""
+	}
+	if idle := p.idleSince(e); idle.After(at) {
+		at = idle
+	}
+	if after := p.spec.Pilot.EscalateAfterOf(); after > 0 && p.now.Sub(at) >= after {
+		return aiv1.HandOverNoProgress
+	}
+	return ""
+}
+
 // handOverCause is why problem e is handed over to the owners as of now, "" while
 // the operator or its pilot works on it: the first true reason. Everything
 // else reads what it decided from the entry. A hand-over stays until an owner
-// acts or the problem ends; only a new timed answer takes it back, and an
-// owner's pause that began before they were told. A reason
+// acts or the problem ends; only a new timed answer takes it back, an owner's
+// pause that began before they were told, and a fix on its way (handOver). A
+// reason
 // whose cause is not newer than the owner's last action does not count again.
 func (p problemRecord) handOverCause(e aiv1.ProblemStatus) aiv1.HandOverReason {
 	ap := p.st.Status.Autopilot
@@ -98,10 +119,11 @@ func (p problemRecord) openPrompts(e aiv1.ProblemStatus) []aiv1.Prompt {
 
 // ownersPrompt reports whether only an owner answers open prompt q, and since
 // when: its post, or the announced time that passed without the answer. One
-// that was not announced yet, though it can be, is none.
+// that was not announced yet, though it can be, is none, nor is one that
+// recommends doing nothing (recommendsNothing).
 func (p problemRecord) ownersPrompt(q aiv1.Prompt) (since time.Time, ok bool) {
 	switch {
-	case q.PostedAt == nil:
+	case q.PostedAt == nil, p.recommendsNothing(q):
 		return time.Time{}, false
 	case q.AnswerAt != nil:
 		return q.AnswerAt.Time, q.AnswerLapsed
@@ -111,6 +133,20 @@ func (p problemRecord) ownersPrompt(q aiv1.Prompt) (since time.Time, ok bool) {
 		holder = p.tasks[q.Source.IssueIID]
 	}
 	return q.PostedAt.Time, holder != nil && waitsForOwner(p.spec, holder, p.pilot, p.tasks, q) != ""
+}
+
+// recommendsNothing reports whether question q of the pilot recommends doing
+// nothing, which is no reason to hand its problem over: it can be answered, and
+// pilot.escalateAfter hands the problem over if nothing moves. Without that
+// limit it asks the owners at once, as does one they opened again. So does a
+// question of an agent, whose options never have actions: the agent waits.
+func (p problemRecord) recommendsNothing(q aiv1.Prompt) bool {
+	if !slices.Contains([]aiv1.PromptKind{aiv1.PromptAssessment, aiv1.PromptMainHealth, aiv1.PromptProposal}, q.Source.Kind) ||
+		p.spec.Pilot.EscalateAfterOf() <= 0 || q.Reopened > 0 || q.AnswerLapsed {
+		return false
+	}
+	o := q.Recommended()
+	return o != nil && o.DoesNothing()
 }
 
 // triesOf are the pilot's tries on e. Those on a red default branch can count

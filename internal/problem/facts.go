@@ -113,6 +113,24 @@ func Build(issue IssueFacts, task *aiv1.AgentTask, plan []aiv1.PlannedIssue, ope
 	return f
 }
 
+// Blocked lists the open issues of st, a spec or Queue task, that wait for its
+// issue iid, directly or not: as planned, or because an owner chose it. Those
+// that wait for iid itself come first, each level by IID.
+func Blocked(st *aiv1.AgentTask, iid int64) []int64 {
+	ap := st.Status.Autopilot
+	if ap == nil || iid == 0 {
+		return nil
+	}
+	plan, open := slices.Clone(st.Status.Plan), map[int64]bool{}
+	for _, it := range ap.Items {
+		open[it.IID] = it.State == aiv1.AutopilotItemPending || it.State == aiv1.AutopilotItemActive
+		if len(it.WaitsFor) > 0 {
+			plan = append(plan, aiv1.PlannedIssue{IID: it.IID, DependsOn: it.WaitsFor})
+		}
+	}
+	return blocked(iid, plan, open)
+}
+
 // blocked lists the open issues that depend on iid, directly or not,
 // breadth-first and then by IID.
 func blocked(iid int64, plan []aiv1.PlannedIssue, open map[int64]bool) []int64 {

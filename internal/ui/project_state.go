@@ -49,7 +49,8 @@ type ProjectState struct {
 	// NextSlow is the run whose tool call turns slow first, while Run works:
 	// it takes Run's place then.
 	NextSlow *StateRun `json:"nextSlow,omitempty"`
-	// Wait is what is in the way, set with waiting only.
+	// Wait is what is in the way, set with waiting. Also with needsYou while
+	// nothing runs and a held issue is fixed and in CI (WorkHeld).
 	Wait *StateWait `json:"wait,omitempty"`
 	// Milestone is the milestone that runs, absent without one.
 	Milestone *StateMilestone `json:"milestone,omitempty"`
@@ -144,11 +145,18 @@ const (
 // StateWait is the first thing in the way. Until only when known. BehindIID is
 // what comes first: a milestone for the kind milestone, an issue for the kind
 // dependency. The kind suspended has an issue when only its task is suspended.
+// The kind ci has Started once a pipeline that is not over was seen, and Done
+// of Total jobs of its pipelines when they are known. NextIID is, for a held
+// issue that is fixed, the first open issue that waits for it.
 type StateWait struct {
 	Kind         ProjectWait `json:"kind"`
 	IssueIID     int64       `json:"issueIID,omitempty"`
 	MilestoneIID int64       `json:"milestoneIID,omitempty"`
 	BehindIID    int64       `json:"behindIID,omitempty"`
+	NextIID      int64       `json:"nextIID,omitempty"`
+	Started      bool        `json:"started,omitempty"`
+	Done         int32       `json:"done,omitempty"`
+	Total        int32       `json:"total,omitempty"`
 	Since        *time.Time  `json:"since,omitempty"`
 	Until        *time.Time  `json:"until,omitempty"`
 }
@@ -225,7 +233,9 @@ func scopeState(p *aiv1.AgentProject, tasks, scope []aiv1.AgentTask, needs *Stat
 	}
 	switch {
 	case needs != nil:
-		s.State = ProjectNeedsYou
+		if s.State = ProjectNeedsYou; s.Run == nil {
+			s.Wait = fixWait(scope)
+		}
 	case s.Run != nil:
 		s.State = ProjectStateKind(s.Run.State)
 	default:
@@ -372,7 +382,8 @@ func pilotRestarts(p *aiv1.AgentProject, pilot *aiv1.AgentTask, iid int64, start
 }
 
 // projectWait is the first thing in the way of p, which has no run in
-// progress; nil when it has nothing to do.
+// progress; nil when it has nothing to do. A pause that is only about held
+// issues is not in the way while one of them is fixed and in CI.
 func projectWait(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) *StateWait {
 	ci := ciWait(p, tasks, now)
 	if w := limitWait(p, tasks, ci != nil, now); w != nil {
@@ -532,12 +543,13 @@ func engineLimit(p *aiv1.AgentProject, tasks []aiv1.AgentTask, next *WorkingNext
 	return optTime(until)
 }
 
-// pauseWait is the pause that lasts longest.
+// pauseWait is the pause that lasts longest, without those of a milestone or
+// queue that moves: only held issues are in its way, and one is on its way.
 func pauseWait(tasks []aiv1.AgentTask) (first *StateWait) {
 	for i := range tasks {
 		t := &tasks[i]
 		a := t.Status.Autopilot
-		if a == nil || a.Phase != aiv1.AutopilotPaused {
+		if a == nil || a.Phase != aiv1.AutopilotPaused || anyOnItsWay(t) {
 			continue
 		}
 		w := waitOf(ProjectWaitPause, t)
@@ -553,19 +565,16 @@ func pauseWait(tasks []aiv1.AgentTask) (first *StateWait) {
 	return first
 }
 
-// ciWait is the issue that waits longest for the pipeline of its push.
-// status.ci has no start time: the run ends right after its push.
-func ciWait(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) (first *StateWait) {
+// ciWait is the issue that waits longest for the pipeline of its push, one that
+// is held and fixed also before its pipeline is known.
+func ciWait(p *aiv1.AgentProject, tasks []aiv1.AgentTask, now time.Time) *StateWait {
+	first := fixWait(tasks)
 	for i := range tasks {
 		t := &tasks[i]
 		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !waitsForCI(t) && stageOf(t, ciWindow(p), now) != StageCI {
 			continue
 		}
-		w := waitOf(ProjectWaitCI, t)
-		if a := t.Status.Run.LastActivityTime; a != nil {
-			w.Since = optTime(a.Time)
-		}
-		first = longest(first, w)
+		first = longest(first, ciWaitOf(t))
 	}
 	return first
 }

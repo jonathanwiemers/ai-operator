@@ -111,7 +111,7 @@ With several runs it describes the one that needs attention most. When several s
 | **Overdue** | Red | A run is stalled: a command passed its limit, or the agent went silent. | Mostly not: the line says what the [pilot](pilot.md) does. Without one it says *restart it on the task page*. |
 | **Slow** | Purple | One command runs for more than 10 minutes. | No. |
 | **Working** | Purple | An agent works on an issue or a plan. | No. |
-| **In CI** | Purple | The agent has pushed, and the pipeline runs. | No. |
+| **In CI** | Purple | The agent has pushed, and the pipeline runs. Also a held issue once its [fix is in CI](pauses.md#pause-or-hold), and a milestone that only waits for it. | No. |
 | **Waiting** | Grey | Nothing runs; the line says why: a usage limit and until when, a pause, a held issue. | Only to lift a pause, a hold or a used budget. |
 | **Failed** (issues only) | Red | The last run failed, and nothing is in your Inbox. | No: the operator or the pilot goes on with it. |
 | **Idle** | Grey | Nothing to do. | No. |
@@ -134,9 +134,9 @@ count also shows in the browser tab's title, as `(3) Desk`:
 - open proposals of the [lessons](lessons.md) runs, until an owner decides or they expire.
   They send no notification.
 
-*The operator is on it (n)* below lists the problems you need not act on, with what is tried, and the questions the operator answers itself, with a countdown and *Answer now*. They count nowhere and send no notification.
+*The operator is on it (n)* below lists the problems you need not act on, with what is tried, and the questions that can wait: those the operator answers itself, with a countdown and *Answer now*, and those that recommend "Do nothing", which their row opens. They count nowhere and send no notification.
 
-A row opens where you act: the milestone's *Cockpit* with its card open and in view, or the task page.
+A row says first what to decide: the question, or what is wrong in one sentence. Then come the issue, what it blocks ("Blocks #1384 and #1385") and "Waiting for you for 2 h". It opens where you act: the milestone's *Cockpit* with its card open and in view, or the task page.
 
 The *Open | Handled* switch on top changes the list. *Handled* shows up to
 50 rows that closed in the last 7 days, newest first: the prompts, with who
@@ -222,7 +222,7 @@ The feed shows 20 steps; *Show older* shows 20 more. When a step arrives while y
 
 ![Milestone Cockpit: the message box to the pilot, the Where it stands card of a paused milestone with its way out and remedies, and the Now & next sidebar](../assets/screenshots/milestone-pilot.webp)
 
-A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`). The top need follows with its buttons: the pause or hold with what is wrong, why, and the ways to fix it (*Retry*, *Skip*, *Resume*), a question with its options, or a
+A card under the message box says in one line what the milestone does, for example `Paused · 3/4 merged · #919 needs you: CI is red on web`. When nothing needs you, it says what the milestone waits for (`#920 ready to land`, or `#1383 fixed, 9 of 12 jobs done, then #1384`). The top need follows with its buttons: the pause or hold with what is wrong, why, and the ways to fix it (*Retry*, *Skip*, *Resume*), a question with its options, or a
 pilot proposal with *Accept* and *Reject*. The other needs are rows you expand; the *Cockpit* tab counts them all.
 Each [problem](../concepts/glossary.md#problem-thread) has its own page (*Open its problem*, or a `#prompt-Q3` or `#problem-280` link):
 the card, then the problem's **thread**, with one place to act ([The problem thread](pilot.md#the-problem-thread)).

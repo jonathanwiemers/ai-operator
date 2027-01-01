@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -279,7 +280,7 @@ func TestInboxBudgetWarning(t *testing.T) {
 		t.Errorf("the item is from the heads-up: at = %v, want %v", w.At, alerted.Time)
 	}
 	w.At = nil
-	if w != want {
+	if !reflect.DeepEqual(w, want) {
 		t.Errorf("item =\n%+v\nwant\n%+v", w, want)
 	}
 

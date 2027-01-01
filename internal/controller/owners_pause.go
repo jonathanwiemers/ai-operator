@@ -14,7 +14,7 @@ import (
 // While an owner's pause is on, the operator and its pilot start nothing on
 // their own in that milestone or queue, and nobody is asked:
 //   - the pilot is not woken for its problems (waitsForOwnersPause), and what it
-//     worked out is dropped (inOwnersPause);
+//     worked out is dropped (outdated);
 //   - no problem is handed over, one whose hand-over was not told yet is taken
 //     back (problemRecord.handOver), and the pause is no time without progress
 //     (problemRecord.waitsForOwner);
@@ -50,17 +50,19 @@ func keyIssue(key string) int64 {
 	return n
 }
 
-// inOwnersPause sorts out the proposals of the pilot's runs whose events wait
-// for the end of an owner's pause of st: they are dropped, since the event comes
-// again. One of a run that is not over yet stays (later): its event is not
-// forgotten before (wakePilot), so it would be lost if the pause ended now.
-func inOwnersPause(st, coord *aiv1.AgentTask, ps []aiv1.PilotProposal) (rest, later, dropped []aiv1.PilotProposal) {
+// outdated sorts out the proposals of the pilot's runs whose events wait for
+// the end of an owner's pause of st, or that a fix on its way outdated
+// (outdatedByTheFix): they are dropped, since the event comes again if there is
+// still something to ask. One of a run that is not over yet stays (later): its
+// event is not forgotten before (wakePilot), so it would be lost if the pause
+// ended now.
+func outdated(st, coord *aiv1.AgentTask, ps []aiv1.PilotProposal) (rest, later, dropped []aiv1.PilotProposal) {
 	for _, p := range ps {
 		source, event := strings.CutPrefix(p.Source, "event/")
 		key, request, _ := strings.Cut(source, "@")
 		n, _ := strconv.ParseInt(request, 10, 64)
 		switch {
-		case !event || !waitsForOwnersPause(st, key, p.Trigger):
+		case !event || !waitsForOwnersPause(st, key, p.Trigger) && !outdatedByTheFix(st, p.Source, p.Trigger):
 			rest = append(rest, p)
 		case n > coord.Status.Run.ObservedRunRequest:
 			later = append(later, p)

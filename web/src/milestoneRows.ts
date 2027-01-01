@@ -1,5 +1,7 @@
 import { cost, durationShort, plural, tokenCount, type Tone } from './format.ts'
-import type { QueueEntry } from './generated/views'
+import type { QueueEntry, WorkState } from './generated/views'
+import { pausedInCI } from './projectState.ts'
+import { stateColor, stateWord } from './workState.ts'
 import type { MilestoneIssueRow, MilestoneProgress, MilestoneRow, MilestoneState, TierView } from './types'
 
 // The dashboard's and the project page's milestone rows (decision 5).
@@ -53,11 +55,18 @@ export function leftoversLabel(row: Pick<MilestoneRow, 'followUpsOpen'>): string
 // milestoneStatus is a milestone's one status, the eyebrow of its page
 // (decision 4: no badge row repeats it): its state ("Paused"), named for the
 // autopilot while one drives it ("Autopilot paused"). A pause is grey unless
-// it waits for an owner: inInbox.
-export function milestoneStatus(m: { state: MilestoneState; autopilot?: { phase: string } }, inInbox = false): { label: string; tone: Tone } {
+// it waits for an owner: inInbox. With a fix in CI it is none.
+export function milestoneStatus(m: { state: MilestoneState; autopilot?: { phase: string }; work?: WorkState }, inInbox = false): { label: string; tone: Tone } {
+  if (pausedInCI(m.state, m.work)) return { label: stateWord.inCI, tone: stateColor.inCI }
   const auto = !!m.autopilot && m.autopilot.phase !== 'Off'
   const label = auto ? `Autopilot ${m.state}` : m.state.charAt(0).toUpperCase() + m.state.slice(1)
   return { label, tone: inInbox && m.state === 'paused' ? 'warning' : stateTone(m.state) }
+}
+
+// milestoneBadge is a milestone's state on its row. A paused one with the fix
+// of a held issue in CI moves by itself, and says so.
+export function milestoneBadge(m: { state: MilestoneState; inCI?: boolean }): { label: string; tone: Tone } {
+  return m.inCI ? { label: stateWord.inCI, tone: stateColor.inCI } : { label: m.state, tone: stateTone(m.state) }
 }
 
 // stateTone is the state's tone.
@@ -74,8 +83,9 @@ export function stateTone(s: MilestoneState): Tone {
 
 // inProgressRank orders In progress (decision 4): needs you first, then
 // running, then waiting, then paused and planned.
-function inProgressRank(r: Pick<MilestoneRow, 'needsYou' | 'state'>): number {
+function inProgressRank(r: Pick<MilestoneRow, 'needsYou' | 'state' | 'inCI'>): number {
   if (r.needsYou) return 0
+  if (r.inCI) return 1
   switch (r.state) {
     case 'running':
       return 1
@@ -92,7 +102,7 @@ function inProgressRank(r: Pick<MilestoneRow, 'needsYou' | 'state'>): number {
 // sortInProgress sorts the open rows as decision 4 asks. The server sorts
 // them already; this is a defensive sort that keeps its order within a
 // rank. It returns a new array.
-export function sortInProgress<T extends Pick<MilestoneRow, 'needsYou' | 'state'>>(rows: readonly T[]): T[] {
+export function sortInProgress<T extends Pick<MilestoneRow, 'needsYou' | 'state' | 'inCI'>>(rows: readonly T[]): T[] {
   return rows
     .map((r, i) => ({ r, i, k: inProgressRank(r) }))
     .sort((a, b) => a.k - b.k || a.i - b.i)

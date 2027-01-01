@@ -1,12 +1,15 @@
 import type { ChatCommand } from './chatState'
 import type { Tone } from './format'
 import type { QueueEntry } from './generated/views'
+import { pausedInCI } from './projectState.ts'
+import { stateColor, stateWord } from './workState.ts'
 
 // Labels, tones, Desk buttons and moves for the project Queue (Decision 4 / D412-P1).
 
 // The badge stays one short word or two: a paused entry's reason is
 // markdown of any length and has a line of its own below the row.
-export function queueStateLabel(e: Pick<QueueEntry, 'state' | 'holdingFor'>): string {
+export function queueStateLabel(e: Pick<QueueEntry, 'state' | 'holdingFor' | 'work'>): string {
+  if (pausedInCI(e.state, e.work)) return stateWord.inCI
   switch (e.state) {
     case 'running':
       return 'Running'
@@ -21,7 +24,8 @@ export function queueStateLabel(e: Pick<QueueEntry, 'state' | 'holdingFor'>): st
   }
 }
 
-export function queueTone(e: Pick<QueueEntry, 'state'>): Tone {
+export function queueTone(e: Pick<QueueEntry, 'state' | 'work'>): Tone {
+  if (pausedInCI(e.state, e.work)) return stateColor.inCI
   return e.state === 'running' ? 'progress' : e.state === 'paused' || e.state === 'budget' ? 'neutral' : 'muted'
 }
 

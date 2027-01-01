@@ -76,6 +76,24 @@ func TestHandOverReasons(t *testing.T) {
 		rec.pilot.Status.Run.CostUSD = rec.spec.Pilot.MaxBudgetUSD
 	}
 	netOff := func(rec *problemRecord, _ *aiv1.ProblemStatus) { rec.spec.Pilot.EscalateAfter = &metav1.Duration{} }
+	// fixed has #1 on its way since d ago, handed over for why before that.
+	fixed := func(d time.Duration, why aiv1.HandOverReason) change {
+		return func(rec *problemRecord, e *aiv1.ProblemStatus) {
+			rec.st.Status.Autopilot.Items[0].Hold.OnItsWaySince = before(d)
+			if why != "" {
+				e.HandedOverAt, e.HandedOverFor = before(d+time.Minute), why
+			}
+		}
+	}
+	// doNothing is an open question about #1 that recommends its second option.
+	doNothing := func(f func(q *aiv1.Prompt)) change {
+		q := waitingPrompt(before(time.Minute), nil)
+		q.Options[0].Recommended, q.Options[1].Recommended = false, true
+		if f != nil {
+			f(&q)
+		}
+		return prompts(q)
+	}
 	deferred := func(until *metav1.Time) change {
 		return func(rec *problemRecord, _ *aiv1.ProblemStatus) {
 			rec.tasks[1].Spec.RunRequest = 3
@@ -156,6 +174,43 @@ func TestHandOverReasons(t *testing.T) {
 		"choice before pilot":       {[]change{kind(aiv1.PauseBudget), noPilot}, aiv1.HandOverOwnersChoice},
 		"pilot before no progress":  {[]change{noPilot, idle(3 * time.Hour)}, aiv1.HandOverPilotUnavailable},
 		"tries before all the rest": {[]change{spent, broke, idle(3 * time.Hour)}, aiv1.HandOverTriesUsed},
+
+		"do nothing": {[]change{doNothing(nil)}, ""},
+		"do nothing, on the red branch": {[]change{doNothing(func(q *aiv1.Prompt) {
+			q.Source.Kind, q.Source.Key = aiv1.PromptMainHealth, "event/"+aiv1.MainRedEventPrefix+"1@1"
+		})}, ""},
+		"do nothing, a proposal":          {[]change{doNothing(func(q *aiv1.Prompt) { q.Source.Kind = aiv1.PromptProposal })}, ""},
+		"do nothing, nothing moved":       {[]change{doNothing(nil), idle(2 * time.Hour)}, aiv1.HandOverNoProgress},
+		"do nothing, the net is off":      {[]change{doNothing(nil), netOff}, aiv1.HandOverOwnersChoice},
+		"do nothing, opened again":        {[]change{doNothing(func(q *aiv1.Prompt) { q.Reopened = 1 })}, aiv1.HandOverOwnersChoice},
+		"do nothing, tries used":          {[]change{doNothing(nil), spent}, aiv1.HandOverTriesUsed},
+		"do nothing, over its budget":     {[]change{doNothing(nil), kind(aiv1.PauseBudget)}, aiv1.HandOverOwnersChoice},
+		"do nothing, its answer lapsed":   {[]change{doNothing(func(q *aiv1.Prompt) { q.AnswerAt, q.AnswerLapsed = before(0), true })}, aiv1.HandOverOwnersChoice},
+		"steps by hand":                   {[]change{doNothing(func(q *aiv1.Prompt) { q.Options[1].Steps = "Set the secret." })}, aiv1.HandOverOwnersChoice},
+		"a question that recommends none": {[]change{doNothing(func(q *aiv1.Prompt) { q.Options[1].Recommended = false })}, aiv1.HandOverOwnersChoice},
+		"an agent recommends an option": {[]change{func(rec *problemRecord, _ *aiv1.ProblemStatus) {
+			q := waitingPrompt(before(time.Minute), nil)
+			q.Source, q.Options[0].Actions = aiv1.PromptSource{Kind: aiv1.PromptNeedsInput, IssueIID: 1, RunRequest: 2}, nil
+			rec.spec.Pilot.AnswerAfter = &metav1.Duration{}
+			rec.tasks[1].Status.Prompts = []aiv1.Prompt{q}
+		}}, aiv1.HandOverOwnersChoice},
+		"do nothing, a to-do is open": {[]change{func(rec *problemRecord, _ *aiv1.ProblemStatus) {
+			doNothing(nil)(rec, nil)
+			by := waitingPrompt(before(time.Hour), nil)
+			by.ID, by.State, by.Options[0].Actions, by.Options[0].Steps = "Q0", aiv1.PromptAnswered, nil, "Set the secret."
+			by.Answer = &aiv1.PromptAnswer{OptionID: "A"}
+			rec.st.Status.Prompts = append(rec.st.Status.Prompts, by)
+		}}, aiv1.HandOverToDo},
+
+		"on its way":                        {[]change{spent, broke, fixed(time.Minute, "")}, ""},
+		"on its way, handed over before":    {[]change{fixed(time.Minute, aiv1.HandOverOwnersChoice)}, ""},
+		"on its way, nothing moved before":  {[]change{idle(9 * time.Hour), fixed(time.Minute, aiv1.HandOverNoProgress)}, ""},
+		"on its way, its pipeline is stuck": {[]change{idle(9 * time.Hour), fixed(2*time.Hour, "")}, aiv1.HandOverNoProgress},
+		"on its way, stuck, the net is off": {[]change{netOff, idle(9 * time.Hour), fixed(2*time.Hour, "")}, ""},
+		"on its way, its pipeline moved":    {[]change{idle(time.Hour), fixed(3*time.Hour, aiv1.HandOverNoProgress)}, ""},
+		"on its way, a question is open":    {[]change{prompts(lapsed(waitingPrompt(before(2*time.Hour), before(time.Hour)))), fixed(time.Minute, "")}, ""},
+		"on its way, left by an owner":      {[]change{idle(9 * time.Hour), fixed(3*time.Hour, ""), func(_ *problemRecord, e *aiv1.ProblemStatus) { e.LeftByOwner = true }}, ""},
+		"the fix of the red branch":         {[]change{kind(aiv1.PauseMainRed), fixed(time.Minute, aiv1.HandOverTriesUsed)}, aiv1.HandOverTriesUsed},
 
 		"left by an owner": {[]change{spent, func(_ *problemRecord, e *aiv1.ProblemStatus) { e.LeftByOwner = true }}, ""},
 		"an owner's pause": {[]change{spent, func(rec *problemRecord, _ *aiv1.ProblemStatus) {

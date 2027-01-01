@@ -53,7 +53,7 @@ const (
 
 // PromptClosedReason is why a prompt closed (status prompts' closedReason).
 // Prompts closed before it was recorded have none.
-// +kubebuilder:validation:Enum=answered;expired;stateChanged;mainHealthy;agentRanAgain;budgetResolved;pauseOver;issueDone;replaced;ciGreen
+// +kubebuilder:validation:Enum=answered;expired;stateChanged;mainHealthy;agentRanAgain;budgetResolved;pauseOver;issueDone;replaced;ciGreen;causeFixed
 type PromptClosedReason string
 
 const (
@@ -78,13 +78,15 @@ const (
 	ClosedReplaced PromptClosedReason = "replaced"
 	// ClosedCIGreen: CI turned green, so the hold over the issue lifted.
 	ClosedCIGreen PromptClosedReason = "ciGreen"
+	// ClosedCauseFixed: what held the issue is fixed, and its pipeline runs.
+	ClosedCauseFixed PromptClosedReason = "causeFixed"
 )
 
 // Known reports whether r is one of the PromptClosedReason values.
 func (r PromptClosedReason) Known() bool {
 	switch r {
 	case ClosedAnswered, ClosedExpired, ClosedStateChanged, ClosedMainHealthy, ClosedAgentRanAgain,
-		ClosedBudgetResolved, ClosedPauseOver, ClosedIssueDone, ClosedReplaced, ClosedCIGreen:
+		ClosedBudgetResolved, ClosedPauseOver, ClosedIssueDone, ClosedReplaced, ClosedCIGreen, ClosedCauseFixed:
 		return true
 	}
 	return false

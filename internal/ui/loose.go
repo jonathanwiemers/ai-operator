@@ -328,7 +328,7 @@ func queueProblems(web string, qt *aiv1.AgentTask, tasks []aiv1.AgentTask, items
 func looseProblems(ap *aiv1.AgentProject, qt, pilot *aiv1.AgentTask, tasks []aiv1.AgentTask, state looseState, now time.Time) []LooseProblem {
 	out, tries := []LooseProblem{}, problemTriesOf(ap, qt, pilot, tasks)
 	for _, e := range openProblems(qt, func(iid int64) *aiv1.AgentTask { return issueTask(tasks, iid) }, now) {
-		v := LooseProblem{IssueIID: e.IssueIID, Section: state.section(e.IssueIID), What: causeOf(qt, e.IssueIID), Trying: tryingFor(pilot, e), OpenedAt: e.OpenedAt.Time,
+		v := LooseProblem{IssueIID: e.IssueIID, Section: state.section(e.IssueIID), What: causeOf(qt, e.IssueIID), Trying: tryingFor(qt, pilot, e), OpenedAt: e.OpenedAt.Time,
 			Report: tries.report(e.IssueIID), Prompts: []string{}}
 		for _, q := range qt.Status.Prompts {
 			if (!q.State.Closed() || q.ToDo() != nil) && problem.ActsOn(e, q) {

@@ -66,7 +66,7 @@ const beside = computed(() => (type.value.note ? '' : props.room.w >= 220 ? says
 
   <MapPaper v-else :id="card.id" :room="room" class="gap-y-2 p-3">
     <template #header><MapHead :face="{ card, text, step }" :links="room" seal /></template>
-    <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" />
+    <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" spare />
     <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="line-clamp-2 text-map text-(--text-2) [overflow-wrap:anywhere]">
       <template v-if="work.doing"><span class="text-(--text)">Now:</span> {{ work.doing }}</template><template v-else>{{ text.line }}</template>

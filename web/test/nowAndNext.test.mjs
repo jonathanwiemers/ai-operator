@@ -315,13 +315,18 @@ const works = {
   ci: { state: 'waiting', wait: { kind: 'ci', since: ago(3) } },
 }
 
+const fixed = { state: 'waiting', wait: { kind: 'ci', issueIID: 5, started: true, done: 1, total: 11 }, held: { kind: 'ciRed', reason: 'CI failed 3 times' } }
+
 test('nowAndNext: running and waiting rows have a dot and the words of their state', () => {
   const items = [
     { iid: 1, title: 'A', state: 'Active', lane: 'running', task: 't1', work: works.run },
     { iid: 2, title: 'B', state: 'Active', lane: 'held', hold: { reason: 'CI failed 3 times' }, work: works.held },
     { iid: 3, title: 'C', state: 'Pending', lane: 'waiting', waitingFor: [1] },
+    { iid: 5, title: 'E', state: 'Active', lane: 'held', hold: { reason: 'CI failed 3 times' }, work: fixed },
   ]
   const nn = nowAndNext({ milestone: { iid: 7, title: 'M' }, items, tasks: [], queue: [], now })
+  // The reason of a hold that is fixed is no news.
+  assert.deepEqual(nn.waiting.splice(1), [{ iid: 5, title: 'E', text: '#5 In CI: fixed, 1 of 11 jobs done', state: 'inCI' }])
   // The command passed the 10 minutes since the last load.
   assert.deepEqual(nn.running, [{ iid: 1, title: 'A', text: '#1 Slow: one command for 11m', state: 'slow' }])
   assert.deepEqual(nn.waiting, [{ iid: 2, title: 'B', text: '#2 Waiting: held for 5m · CI failed 3 times', state: 'waiting' }])
@@ -332,12 +337,13 @@ test('overviewNowAndNext: the same words for its running, held and waiting issue
   const w = {
     namespace: 'ns', project: 'shop', issueIID: 1, milestoneIID: 7, title: 'A', task: 't1', work: { ...works.run, nextSlow: undefined },
     held: [{ milestoneIID: 7, issueIID: 2, title: 'B', reason: 'CI failed 3 times', work: works.held }],
-    ciWaits: [{ milestoneIID: 7, issueIID: 4, title: 'D', work: works.ci }],
+    ciWaits: [{ milestoneIID: 7, issueIID: 4, title: 'D', work: works.ci }, { milestoneIID: 7, issueIID: 5, title: 'E', work: fixed }],
   }
   const p = overviewNowAndNext([w], now).projects[0]
   assert.deepEqual(p.running[0].rows, [{ iid: 1, title: 'A', text: '#1 Working for 14m · implementing · active 2m ago', state: 'working', task: 't1' }])
   assert.deepEqual(p.waiting[0].rows.map((r) => [r.text, r.state]), [
     ['#2 Waiting: held for 5m · CI failed 3 times', 'waiting'],
     ['#4 In CI for 3m', 'inCI'],
+    ['#5 In CI: fixed, 1 of 11 jobs done', 'inCI'],
   ])
 })

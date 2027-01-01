@@ -23,9 +23,10 @@ func (s *Server) viewablePlans(ctx context.Context) ([]aiv1.AgentPlan, error) {
 	return plans.Items, nil
 }
 
-// planInboxOf are the ready plans of the projects username may view (by
-// namespace/name): a plan whose last finished turn answered username's
-// message, until the next message, the created milestones or the deletion.
+// planInboxOf are the plans of the projects username may view (by
+// namespace/name) whose last turn, finished or not (Failed), answered
+// username's message, until the next message, the created milestones or the
+// deletion.
 // A plan from before answeredFor gives none. Newest turn first.
 func planInboxOf(projects map[string]*aiv1.AgentProject, plans []aiv1.AgentPlan, username string) []InboxItem {
 	var items []InboxItem
@@ -51,7 +52,7 @@ func planInboxOf(projects map[string]*aiv1.AgentProject, plans []aiv1.AgentPlan,
 		at := st.Chat.LastTurnTime.Time
 		items = append(items, InboxItem{Namespace: pl.Namespace, Project: pl.Spec.ProjectRef, Plan: pl.Name,
 			Kind: "plan", Title: cmp.Or(st.Title, pl.Spec.Title, "Untitled plan"),
-			Reason: truncateRunes(reason, inboxTitleMax), At: &at, Notify: "plan",
+			Reason: truncateRunes(reason, inboxTitleMax), Failed: rep.Error != "", At: &at, Notify: "plan",
 			Key: fmt.Sprintf("%s/%s/plan/%s/%d", pl.Namespace, pl.Spec.ProjectRef, pl.Name, rep.MessageID)})
 	}
 	slices.SortFunc(items, func(a, b InboxItem) int {

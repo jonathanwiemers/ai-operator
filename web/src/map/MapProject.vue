@@ -34,7 +34,7 @@ const word = computed(() => {
 <template>
   <MapPaper v-if="closeUp(props)" :id="card.id" :room="room" class="gap-y-2 p-3">
     <template #header><MapHead :face="{ card, text, step }" :links="room" seal /></template>
-    <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" />
+    <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" spare />
     <span class="truncate font-medium" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
     <span class="flex gap-1 text-map text-(--text-2)"><span class="truncate">{{ text.line }}</span><span v-if="done" class="shrink-0" data-map-done>· {{ done }}</span></span>
     <template #footer><MapFacts :face="{ card, text, room, now, connected }" :taken="needs.length ? 7 : 5" /></template>

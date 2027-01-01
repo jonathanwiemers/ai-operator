@@ -26,6 +26,7 @@ test('a paused queue head is under building, in iid order', () => {
   const { cards } = projectCards([proj('shop')], [ms('shop', 9, 'running'), ms('shop', 5, 'paused')], [])
   assert.deepEqual(cards[0].building.map((m) => [m.iid, m.state]), [[5, 'paused'], [9, 'running']])
   assert.deepEqual(cards[0].building[0].progress, { merged: 1, total: 4, open: 3 })
+  assert.equal(projectCards([proj('shop')], [ms('shop', 5, 'paused', { inCI: true })], []).cards[0].building[0].inCI, true)
 })
 
 test('upNext is sorted by queue position: three and the rest', () => {

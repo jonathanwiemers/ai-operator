@@ -116,6 +116,10 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		case MilestoneStateRunning:
 			out.Running++
 		case MilestoneStatePaused:
+			if m.InCI {
+				out.Running++ // a held issue is fixed and in CI
+				continue
+			}
 			out.Paused++
 		case MilestoneStateWaiting:
 			out.Waiting++
@@ -302,7 +306,8 @@ func itemTitle(spec *aiv1.AgentTask, tasks []aiv1.AgentTask, iid int64) string {
 }
 
 // heldItems lists the active issues with a hold of the project's running
-// autopilots, by milestone and issue.
+// autopilots, by milestone and issue, without those on their way: they wait for
+// CI (ciWaits).
 func heldItems(tasks []aiv1.AgentTask) []HeldItem {
 	var out []HeldItem
 	for i := range tasks {
@@ -312,7 +317,7 @@ func heldItems(tasks []aiv1.AgentTask) []HeldItem {
 			continue
 		}
 		for _, it := range a.Items {
-			if it.Hold != nil && it.State == aiv1.AutopilotItemActive {
+			if it.Hold != nil && it.State == aiv1.AutopilotItemActive && onItsWay(t, it.IID) == nil {
 				out = append(out, HeldItem{IssueIID: it.IID, Title: itemTitle(t, tasks, it.IID),
 					MilestoneIID: t.Spec.Milestone.IID, Reason: it.Hold.Reason})
 			}
@@ -325,13 +330,21 @@ func heldItems(tasks []aiv1.AgentTask) []HeldItem {
 }
 
 // ciWaits lists the issues whose implement task is between runs (Idle or
-// Hibernated) while the pipeline of its pushed head is still to finish, by
-// milestone and issue: they wait for CI.
+// Hibernated) while the pipeline of its pushed head is still to finish, and the
+// held issues on their way, by milestone and issue: they wait for CI.
 func ciWaits(tasks []aiv1.AgentTask) []WorkingNext {
 	var out []WorkingNext
+	fixed := map[int64]bool{}
+	for i := range tasks {
+		if t := &tasks[i]; t.Status.Autopilot != nil {
+			for _, it := range t.Status.Autopilot.Items {
+				fixed[it.IID] = fixed[it.IID] || onItsWay(t, it.IID) != nil
+			}
+		}
+	}
 	for i := range tasks {
 		t := &tasks[i]
-		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !waitsForCI(t) {
+		if t.Spec.Type != aiv1.TaskTypeImplement || t.Spec.Issue == nil || !waitsForCI(t) && !fixed[t.Spec.Issue.IID] {
 			continue
 		}
 		w := WorkingNext{IssueIID: t.Spec.Issue.IID, Title: t.Spec.Issue.Title}

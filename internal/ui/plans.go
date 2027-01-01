@@ -119,7 +119,9 @@ type PlanRequirement struct {
 // PlanMilestone is where a plan's created milestone stands, from its row
 // on the milestones dashboard. Stored: the row is the history snapshot's.
 type PlanMilestone struct {
-	State    MilestoneState    `json:"state"`
+	State MilestoneState `json:"state"`
+	// InCI as MilestoneRow has it.
+	InCI     bool              `json:"inCI,omitempty"`
 	Progress MilestoneProgress `json:"progress"`
 	Stored   bool              `json:"stored"`
 }
@@ -322,7 +324,7 @@ func (s *Server) setPlanMilestones(ctx context.Context, items []PlanListItem, vi
 	for i := range items {
 		it := &items[i]
 		if m := byKey[milestoneKey{it.Namespace, it.Project, it.CreatedMilestoneIID}]; m != nil && it.CreatedMilestoneIID != 0 {
-			it.Milestone = &PlanMilestone{State: m.State, Progress: m.Progress, Stored: m.Stored}
+			it.Milestone = &PlanMilestone{State: m.State, InCI: m.InCI, Progress: m.Progress, Stored: m.Stored}
 		}
 	}
 }

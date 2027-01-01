@@ -689,8 +689,10 @@ export interface HandlingItem {
   trying?: string;
   since: string;
   /**
-   * PromptID is the prompt the operator answers at AnswerAt with its
-   * recommended option, unless an owner answers first; Task holds it.
+   * PromptID is an open question about it; Task holds it. The operator
+   * answers it at AnswerAt with its recommended option, unless an owner
+   * answers first. Without AnswerAt nobody has to answer it, such as one that
+   * recommends doing nothing.
    */
   promptID?: string;
   task?: string;
@@ -1298,7 +1300,8 @@ export const LooseSectionNeedsYou = "needsYou";
  */
 export const LooseSectionOnIt = "onIt";
 /**
- * LooseSectionWorking: active, without a problem or a question.
+ * LooseSectionWorking: active, without a problem or a question, or its
+ * problem is fixed and only the pipeline has to end.
  */
 export const LooseSectionWorking = "working";
 /**
@@ -1534,6 +1537,10 @@ export interface MapIssueInfo {
   position?: number /* int */;
   stage?: Stage;
   task?: string;
+  /**
+   * Hold is why it is held, unset once that is fixed and in CI: Work.Held has
+   * it then. Untrusted.
+   */
   hold?: string;
   waitsFor?: number /* int64 */[];
   /**
@@ -2342,6 +2349,11 @@ export interface MilestoneView extends Cost {
   tracking?: TrackingIssueRef;
   pilot?: MilestonePilot;
   /**
+   * Inbox are the milestone's Inbox items, newest first: what needs an owner
+   * there. Empty for a stored milestone.
+   */
+  inbox: InboxItem[];
+  /**
    * Prompts are the milestone's questions to its owners, newest first:
    * the open ones and the newest closed ones. Answers go to the pilot.
    */
@@ -2745,6 +2757,11 @@ export interface MilestoneRow extends store.MilestoneRow, Cost {
   state: MilestoneState;
   progress: MilestoneProgress;
   needsYou: boolean;
+  /**
+   * InCI: it is paused, and the fix of a held issue of it is in CI, so it
+   * moves by itself.
+   */
+  inCI?: boolean;
   stored: boolean;
   queuePosition?: number /* int */;
 }
@@ -3220,6 +3237,10 @@ export interface PlanRequirement {
  */
 export interface PlanMilestone {
   state: MilestoneState;
+  /**
+   * InCI as MilestoneRow has it.
+   */
+  inCI?: boolean;
   progress: MilestoneProgress;
   stored: boolean;
 }
@@ -3480,7 +3501,8 @@ export interface ProjectState {
    */
   nextSlow?: StateRun;
   /**
-   * Wait is what is in the way, set with waiting only.
+   * Wait is what is in the way, set with waiting. Also with needsYou while
+   * nothing runs and a held issue is fixed and in CI (WorkHeld).
    */
   wait?: StateWait;
   /**
@@ -3605,12 +3627,19 @@ export type ProjectWait = typeof ProjectWaitUsageLimit | typeof ProjectWaitGitLa
  * StateWait is the first thing in the way. Until only when known. BehindIID is
  * what comes first: a milestone for the kind milestone, an issue for the kind
  * dependency. The kind suspended has an issue when only its task is suspended.
+ * The kind ci has Started once a pipeline that is not over was seen, and Done
+ * of Total jobs of its pipelines when they are known. NextIID is, for a held
+ * issue that is fixed, the first open issue that waits for it.
  */
 export interface StateWait {
   kind: ProjectWait;
   issueIID?: number /* int64 */;
   milestoneIID?: number /* int64 */;
   behindIID?: number /* int64 */;
+  nextIID?: number /* int64 */;
+  started?: boolean;
+  done?: number /* int32 */;
+  total?: number /* int32 */;
   since?: string;
   until?: string;
 }
@@ -4217,7 +4246,7 @@ export interface InboxItem {
   kind: 'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'dependency' | 'lesson';
   task?: string;
   /**
-   * Plan is the ready plan's name (kind plan).
+   * Plan is the name of the plan that is ready or stopped (kind plan).
    */
   plan?: string;
   issueIID?: number /* int64 */;
@@ -4240,8 +4269,28 @@ export interface InboxItem {
    * PromptID is the open prompt (kind prompt); Reason is its kind.
    */
   promptID?: string;
+  /**
+   * Question is the newest open question about a problem that waits for an
+   * owner, cut, and QuestionID its prompt; unset without one. Untrusted.
+   */
+  question?: string;
+  questionID?: string;
+  /**
+   * Blocks are the open issues that wait for the problem's issue
+   * (problem.Blocked).
+   */
+  blocks?: number /* int64 */[];
+  /**
+   * Failed: the last turn of the plan did not finish (kind plan); Reason
+   * says why.
+   */
+  failed?: boolean;
   title: string;
   reason: string;
+  /**
+   * At is since when it waits: of a problem, its hand-over, or when an owner
+   * chose the fix by hand.
+   */
   at?: string;
   url?: string;
   /**
@@ -4775,13 +4824,35 @@ export interface WorkState {
   run?: StateRun;
   nextSlow?: StateRun;
   /**
-   * Wait is what is in the way, set with waiting only.
+   * Wait is as in ProjectState. Of a paused milestone also next to a run: the
+   * held issue whose fix is in CI.
    */
   wait?: StateWait;
+  /**
+   * Held is set for an issue that waits for CI and was held: the cause is
+   * fixed, and it merges by itself once the pipeline is green.
+   */
+  held?: WorkHeld;
   /**
    * Failed is set with failed only.
    */
   failed?: WorkFailure;
+}
+/**
+ * WorkHeld is the hold of an issue whose cause is fixed: the issue merges by
+ * itself once its pipeline is green.
+ */
+export interface WorkHeld {
+  since?: string;
+  /**
+   * FixedAt is when the fix was reviewed and only its pipeline was missing.
+   */
+  fixedAt?: string;
+  kind: aiv1.PauseKind;
+  /**
+   * Reason is what held it. Untrusted: it can quote titles and job names.
+   */
+  reason: string;
 }
 /**
  * WorkFailureKind is how an issue failed.

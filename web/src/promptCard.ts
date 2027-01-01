@@ -189,6 +189,7 @@ const closeCauses: Record<string, string> = {
   budgetResolved: 'the budget is no longer short',
   pauseOver: 'the pause ended',
   ciGreen: 'CI is green again, so the hold lifted',
+  causeFixed: 'the cause was fixed',
   stateChanged: 'the milestone moved on',
 }
 

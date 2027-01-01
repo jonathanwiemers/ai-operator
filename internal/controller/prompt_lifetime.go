@@ -17,8 +17,8 @@ import (
 
 // A prompt lives until it is answered or its source resolves: main is
 // green again, its issue is merged or closed, the agent's run moved on, the
-// pause it assessed is over (pauseOver), or a newer prompt has the same source
-// (addPrompt). Only proposals expire by
+// pause it assessed is over (pauseOver), the cause of the hold it assessed is
+// fixed (outdatedByTheFix), or a newer prompt has the same source (addPrompt). Only proposals expire by
 // time, after proposalTTL, as PilotProposals do.
 
 // syncOpenPrompts runs syncPrompts on holders, the spec tasks and the Queue
@@ -164,6 +164,9 @@ func promptResolved(now time.Time, mh *aiv1.MainHealthStatus, issues map[int64]g
 			}
 			if ciHoldLifted(p, st, tasks) {
 				return superseded(aiv1.ClosedCIGreen)
+			}
+			if outdatedByTheFix(st, src.Key, src.IssueIID) {
+				return superseded(aiv1.ClosedCauseFixed)
 			}
 			if pauseOver(p, st, tasks) {
 				c, ok := superseded(aiv1.ClosedPauseOver)

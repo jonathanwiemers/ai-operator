@@ -223,6 +223,8 @@ test('promptStatus: the recorded close reason names who closed it and why', () =
     agentRanAgain: 'the agent ran again without the answer',
     budgetResolved: 'the budget is no longer short',
     pauseOver: 'the pause ended',
+    ciGreen: 'CI is green again, so the hold lifted',
+    causeFixed: 'the cause was fixed',
     stateChanged: 'the milestone moved on',
   }
   for (const [reason, cause] of Object.entries(causes)) {

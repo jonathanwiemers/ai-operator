@@ -4,6 +4,7 @@
 // Fixtures live in one module per API area, typed with the generated views.
 import { costs, costsMetrics, costsTop } from './costs'
 import { answerDecisions } from './decisions'
+import { served } from './inbox'
 import { doneMilestones, openMilestones, overview } from './overview'
 import { answerPlans, planAPI } from './plans'
 import { metricsCases, metricsCode, metricsFindings, metricsFlow, metricsPace, metricsPauses, metricsVersions } from './metrics'
@@ -76,6 +77,7 @@ export const api: Record<string, Fixture> = {
   ...planAPI,
 }
 
+const milestonePath = /^\/projects\/[^/]+\/[^/]+\/milestones\/\d+$/
 const shopProblems = /^\/projects\/team-a\/shop\/milestones\/(\d+)\/problems(?:\/([^/]+))?$/
 
 // answerProblems builds the list or thread for a milestone (and optional
@@ -97,5 +99,6 @@ export function answer(path: string, query: URLSearchParams): unknown {
   }
   if (!Object.hasOwn(api, path)) return undefined
   const f = api[path]
-  return typeof f === 'function' ? (f as (q: URLSearchParams) => unknown)(query) : f
+  const body = typeof f === 'function' ? (f as (q: URLSearchParams) => unknown)(query) : f
+  return milestonePath.test(path) ? served(body as MilestoneView) : body
 }

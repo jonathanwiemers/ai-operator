@@ -32,7 +32,7 @@ const word = computed(() => (rows.value > (whose.value ? 2 : 1) ? fitting([props
   <MapPaper :id="card.id" :room="room" :fill="!close" :middle="!close" :class="close ? 'gap-y-2 p-3' : ['justify-center gap-y-0.5 py-1', plate ? 'ps-10 pe-2' : room.w > room.line * (whose && rows < 2 ? 5 : 4) ? 'px-2.5' : 'px-0.5']">
     <template #header><span v-if="!close && whose && rows < 2" class="flex min-w-0 items-center gap-0.5 font-mono text-map-note"><MapMark :mark="text.mark" class="text-(--word)" /><span class="truncate">{{ whose }}</span></span><template v-else><MapSeal v-if="plate" kind="mergeRequest" :mark="text.mark" class="absolute! inset-y-0 left-2 my-auto h-6" /><MapSeal v-else-if="!close && room.w > room.line * 5" kind="mergeRequest" :mark="text.mark" class="h-4" /><MapHead :face="{ card, text, step }" :links="close ? room : undefined" :bare="!close && (!!word || room.w > room.line * 5)" :seal="close" /></template></template>
     <template v-if="close">
-      <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" />
+      <MapCardNeeds v-if="needs.length" :card="card" :needs="needs" :most="needsIn(room)" spare />
       <span class="line-clamp-2 font-medium [overflow-wrap:anywhere]" :class="step > 3 ? 'text-map-lead' : 'text-map-title'">{{ card.title }}</span>
       <span v-if="(whose && !told) || text.line" class="truncate text-map text-(--text-2)">{{ [whose && !told && `Of ${of}`, text.line].filter(Boolean).join(' · ') }}</span>
     </template>

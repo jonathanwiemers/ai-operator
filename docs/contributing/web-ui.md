@@ -1640,7 +1640,7 @@ pause card. Stream rows never show it (below).
   hand*, the steps, and the neutral button *I'll do this myself*, never the
   primary one. Chosen, the card is a to-do (`toDo`): the steps with *Done,
   check again* and *Choose another answer* (`PromptToDo.vue`, the commands
-  `done` and `reopen`). It counts as waiting for an owner (`promptWaits`).
+  `done` and `reopen`). It still waits for an answer (`promptWaits`).
 - An option with `changes` shows the diff of an issue's description under
   *What changes in the text*, open up to 25 lines, folded above.
 - Compact: the id and the question in one line (inline markdown, clamped by
@@ -1841,6 +1841,8 @@ without scoped CSS.
   utilities: on phones the title and *Open* (a `UButton` link, 44 px high)
   share the first line and where it paused wraps below; the reason and the
   *Way out* line open on a tap like the Inbox's reasons.
+  The Issues tab and the project's board leave it out while the fix of a held
+  issue is in CI (`isStuck` in `projectState.ts`): the milestone is not stuck then.
 - Ready plans (kind `plan`, category `plan`) are per principal: the
   `inbox` handler and `pushCandidates` build them, when the chat login is
   configured (`ChatEnabled()`), from the AgentPlans of the projects the
@@ -1849,7 +1851,7 @@ without scoped CSS.
   not counted in the Overview's Needs you or on milestone rows. The UI
   server's informers publish `plan` change events, which reload the Inbox
   (`App.vue`, the Inbox page and the Overview) and wake the push sender. The row reads *Plan ready ·
-  <title>* and links to the plan page (route `plans`); its reason, the
+  <title>*, or *Plan stopped · <title>* when the turn failed (`planWord`), and links to the plan page (route `plans`); its reason, the
   start of the agent's reply, is untrusted and shown as plain text, not
   markdown. `e2e/plan-ready.spec.ts` checks the row, its link and axe.
 
@@ -1883,6 +1885,16 @@ the views cannot disagree; the fields are in
 | *Now & next* and the Cockpit's issue filter | `StateDot.vue` and `workText` |
 | The map and its list | `src/map/describe.ts` |
 
+- **The order.** An Inbox item comes first (`needsYou`), then a run, then what is in
+  the way (`wait`). A held issue whose fix is in CI (`onItsWay` in
+  `internal/ui/on_its_way.go`, from `ItemHold.onItsWaySince`) has no Inbox item: it waits
+  for `ci` and has `held`. A milestone or queue that is `stuck` only because every
+  running issue is held takes that wait before its pause (`fixWait`), with `nextIID`. An
+  owner's pause and one for a budget come before it. With another issue in the Inbox the
+  scope is `needsYou` and has the wait beside it. The stored state stays `paused`;
+  `pausedInCI` says *In CI* for it.
+- `fixedLine`, `mergesItself` and `wasHeld` are the words of `held`. An issue in CI
+  shows no reason of its hold elsewhere.
 - `workState.ts` holds the words (`stateWord`), the colours (`stateColor`,
   `stateDot`) and the line of an issue: `workLine` next to a badge, `workText`
   with the word first. A new state or wait reason gets its words there. A dot
@@ -2547,15 +2559,18 @@ scrolls with the page.
 
 - **The line.** `whereItStands(milestone, now)` in
   `web/src/whereItStands.ts` (pure) returns `{ line, top, rest }`. The
-  line is the phase (*Running*, *Paused*, *Waiting*, *Done*, *Off*), the
+  line is the phase (*Running*, *In CI*, *Paused*, *Waiting*, *Done*, *Off*), the
   merged issues of the queue (skipped count as done), then the top need
-  (`#919 needs you: CI is red on web`, from the pause or hold reason, a
-  question or a proposal) or, when nothing needs you, the Now & next text
+  (`#919 needs you: CI is red on web`: the Inbox item's question, else the pause or
+  hold reason, or a proposal) or, when nothing needs you, the Now & next text
   of the most advanced item (landing, ready, running, held, waiting).
   Times in it go through `LocalText`.
 - **Needs.** From `needsOpen`: the pause first, then holds, questions and
-  proposals. `WhereItStandsNeed.vue` shows one with its remedies: the
-  pause or hold through `PauseCard`, questions through `PromptCard`, a
+  proposals. Whether a problem needs an owner is the server's answer: the milestone's
+  Inbox items (`MilestoneView.inbox`), never its prompts. The rest the operator works
+  on comes last; an issue whose fix is in CI is not listed. `WhereItStandsNeed.vue`
+  shows one with its remedies: what it blocks and how long it waits (`needText.ts`),
+  questions through `PromptCard`, the pause or hold through `PauseCard`, a
   proposal with *Accept* and *Reject* (the same chat command to the pilot
   task as before). These copies are `unanchored`: the `#prompt-` anchor
   belongs to the thread's card. The top need is open; the others are
@@ -2611,7 +2626,7 @@ stream) are Tailwind utilities and Nuxt UI tokens, without scoped CSS.
 - `ProblemProgress.vue` shows `report.progress`, which the API sets while no
   owner has to act: what runs now, since when, and the tries used. The card's
   actions then sit in a closed `<details>`, *Step in yourself*. A problem with
-  progress does not count in the Cockpit's badge (`needsOpen.ts`).
+  progress has no Inbox item, so it does not count in the Cockpit's badge.
 - `ProblemSummary.vue` shows each try with its steps and result (`running`,
   `failed`, `done`). `ProblemFixes.vue` lists the fixes, on the pause card in
   one list with the remedies.
@@ -3600,7 +3615,9 @@ own map `MapMonth` and `MapPast`. They share the props of `face.ts` and these pa
 - `MapPaper`: a header, a body and a footer, as high as their text. A line that
   does not fit whole is left out, and a button in it is `inert` (`hideCut`).
   What needs the owner (`MapCardNeeds`) therefore stands right below the
-  header. The card in view is cut nowhere (`Room.whole`).
+  header. What it blocks and how long it waits stand below its button only in the room of
+  one more button (`spare`); `needName` has all of it for the name of the card and the
+  button. The card in view is cut nowhere (`Room.whole`).
 - `MapSeal`: the outline of a kind of card in the colour of its state, with the
   mark in it. The parent gives its height.
 - `MapRing`: CI jobs as a ring, for `MapWork`, for `MapPipeline` and close up for
@@ -3636,7 +3653,7 @@ An element with one of its classes, and what is in it, takes its colours from th
 five. A tile is one up to `closeUp`, which is the closest step or the card in
 view, and then a card on a light tint with the colour at its edge and in its seal, so
 purple never fills what one reads. A tile says in its last line what happens,
-what it needs (`asksFor`: the reason when the need has the issue's own title),
+what it needs (`asksFor`: the question, else what is wrong in one sentence),
 what it waits for or why it is held (`waitsFor`). The name of its link has the
 last two at every size. Milestones, plans and merge requests are paper at every
 size. On a tile `--word` is the tile's own text colour, and on orange `--text-2`

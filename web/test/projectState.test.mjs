@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SlowAfter } from '../src/generated/views.ts'
 import { clockTime } from '../src/format.ts'
-import { milestoneLine, shownState, stateColor, stateLine } from '../src/projectState.ts'
+import { isStuck, milestoneLine, pausedInCI, rowWork, shownState, stateColor, stateLine } from '../src/projectState.ts'
 
 const now = Date.parse('2026-12-29T14:00:00Z')
 const at = (min) => new Date(now - min * 60_000).toISOString()
@@ -38,6 +38,8 @@ test('stateLine: the words of each state', () => {
     [waiting({ kind: 'pause', issueIID: 3, milestoneIID: 12, since: at(90) }), 'Waiting: %12 paused for 1h 30m'],
     [waiting({ kind: 'pause', since: at(90) }), 'Waiting: loose issues paused for 1h 30m'],
     [waiting({ kind: 'ci', issueIID: 1343, since: at(8) }), 'In CI: #1343 for 8m'],
+    [waiting({ kind: 'ci', issueIID: 1383, nextIID: 1384, since: at(8) }), '#1383 is in CI, then #1384'],
+    [{ ...waiting({ kind: 'ci', issueIID: 1383, nextIID: 1384 }), state: 'needsYou', needs: { count: 1, issueIID: 7, since: at(120) } }, 'Needs you: 1 · #7 for 2h · #1383 is in CI'],
     [waiting({ kind: 'hold', issueIID: 3, since: at(30) }), 'Waiting: #3 held for 30m'],
     [waiting({ kind: 'slot', issueIID: 3, since: at(6) }), 'Waiting for a free slot on #3 for 6m'],
     [waiting({ kind: 'milestone', milestoneIID: 12, behindIID: 10 }), 'Waiting: %12 comes after %10'],
@@ -61,6 +63,22 @@ test('shownState: Working becomes Slow after 10 minutes of one command, without 
 test('the web takes the 10 minutes from the server', () => {
   const go = readFileSync(new URL('../../internal/ui/project_state.go', import.meta.url), 'utf8')
   assert.equal(Number(/^const SlowAfter = (\d+) \* time\.Minute$/m.exec(go)?.[1]) * 60e9, SlowAfter)
+})
+
+test('rowWork: a paused milestone with a fix in CI says so, a paused one else nothing', () => {
+  const ci = waiting({ kind: 'ci', issueIID: 3, nextIID: 4 })
+  assert.equal(rowWork('paused', ci), ci)
+  assert.ok(pausedInCI('paused', ci) && !pausedInCI('running', ci))
+  const pause = waiting({ kind: 'pause', milestoneIID: 12 })
+  assert.equal(rowWork('paused', pause), undefined)
+  assert.ok(!pausedInCI('paused', pause) && !pausedInCI('paused', undefined))
+})
+
+test('isStuck: a pause shows unless the fix of a held issue is in CI, also next to a run', () => {
+  const ci = waiting({ kind: 'ci', issueIID: 3 })
+  assert.ok(isStuck('Paused', undefined) && isStuck('Paused', waiting({ kind: 'pause', milestoneIID: 12 })))
+  assert.ok(!isStuck('Paused', ci) && !isStuck('Paused', { ...ci, state: 'working', run: { state: 'working', issueIID: 2 } }))
+  assert.ok(!isStuck('Running', undefined) && !isStuck(undefined, undefined))
 })
 
 test('milestoneLine: merged of total, and what is next', () => {

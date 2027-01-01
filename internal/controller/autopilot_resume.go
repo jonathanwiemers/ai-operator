@@ -248,6 +248,7 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 	}
 	resume := func(via aiv1.PauseResumeVia, why string) error { return resumeBy(aiv1.ResolvedByOperator, via, why) }
 	is, ok := a.issues[it.IID]
+	a.noteOnItsWay(it, is, task, nil)
 	if !ok || is.State != "opened" {
 		mr, done, err := a.doneByHand(ctx, it.IID)
 		if err != nil {
@@ -264,6 +265,12 @@ func (a *autopilot) resumeItem(ctx context.Context, it *aiv1.AutopilotItem, p it
 	}
 	if it.MergeRequestIID != 0 {
 		mr, err := a.gl.GetMergeRequest(ctx, a.spec.GitLab.Project, it.MergeRequestIID)
+		switch {
+		case err == nil:
+			a.noteOnItsWay(it, is, task, mr)
+		case gitlab.IsNotFound(err) && it.Hold != nil:
+			it.Hold.OnItsWaySince = nil
+		}
 		switch {
 		case err != nil && !gitlab.IsNotFound(err):
 			// Tried again on the next poll; the tracking issue still updates.

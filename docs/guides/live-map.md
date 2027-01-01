@@ -49,7 +49,7 @@ you or failed. The card says, from the top:
   that will not come is left out, for example the release of a milestone's issue when none
   is planned,
 - a large sign of the step it is at, with what happens there now and for how long,
-  such as *The agent is reviewing 4m*. In CI the sign is
+  such as *The agent is reviewing 4m*, or *Fixed, 9 of 12 jobs done* for a held issue whose fix is in CI. In CI the sign is
   [the ring of its jobs](#the-jobs-of-a-pipeline),
 - what that step says: the last review round, the jobs, the merge request or the
   release, and what the issue changes,
@@ -60,8 +60,8 @@ you or failed. The card says, from the top:
 What does not fit is left out, first what the issue is for, then the lines of its agent,
 then what the step says.
 The number, the state and the step stay.
-An issue that needs you has an orange button with the question. When several things
-wait, the card says how many, and [the panel](#act-on-the-map) shows all of them.
+An issue that needs you has an orange button with the question, or with what is wrong in one sentence. When several things
+wait, the card says how many, and [the panel](#act-on-the-map) shows all of them, with the issues each one blocks and how long it waits for you.
 
 For example, #282 with the text *The pipeline runs 6m* and *9 of 12 jobs passed*:
 Write and Review have a check, CI is filled, and nothing asks for you.

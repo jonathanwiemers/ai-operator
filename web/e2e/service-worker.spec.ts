@@ -4,6 +4,7 @@
 // which is full: a notification click has no daily path of its own here.
 import { expect, test, type Page } from '@playwright/test'
 import { answer, answerProblems, now } from './fixtures'
+import { served } from './fixtures/inbox'
 import { paymentsMilestone } from './fixtures/stream'
 import type { InboxItem, MilestoneView, PromptView } from '../src/types'
 
@@ -43,7 +44,7 @@ async function open(page: Page, baseURL: string | undefined, path: string) {
     if (p === '/events') return r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 3600000\n\n' })
     const pref = `${milestoneAPI}/problems`
     let body: unknown
-    if (p === milestoneAPI) body = stuck
+    if (p === milestoneAPI) body = served(stuck)
     else if (p === pref) body = answerProblems(stuck, undefined)
     else if (p.startsWith(`${pref}/`)) body = answerProblems(stuck, p.slice(pref.length + 1))
     else body = answer(p, url.searchParams)

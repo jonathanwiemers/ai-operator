@@ -34,8 +34,10 @@ type HandlingItem struct {
 	// Trying is what the pilot does about it now, or did last. Untrusted.
 	Trying string    `json:"trying,omitempty"`
 	Since  time.Time `json:"since"`
-	// PromptID is the prompt the operator answers at AnswerAt with its
-	// recommended option, unless an owner answers first; Task holds it.
+	// PromptID is an open question about it; Task holds it. The operator
+	// answers it at AnswerAt with its recommended option, unless an owner
+	// answers first. Without AnswerAt nobody has to answer it, such as one that
+	// recommends doing nothing.
 	PromptID string     `json:"promptID,omitempty"`
 	Task     string     `json:"task,omitempty"`
 	AnswerAt *time.Time `json:"answerAt,omitempty"`
@@ -184,7 +186,10 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 		}
 	}
 	toDo := problem.ToDo(e, w.st.Status.Prompts)
-	due := timed == nil && (toDo != nil || problem.Due(e, w.now))
+	// The operator takes a hand-over back on its next poll once the cause is
+	// fixed.
+	due := timed == nil && (toDo != nil || problem.Due(e, w.now)) && !problem.OnItsWay(w.st, e.IssueIID)
+	question := problem.Question(e, w.st.Status.Prompts, questions)
 	for _, q := range w.st.Status.Prompts {
 		// A row that nobody is told of does not hide a prompt that only acts on
 		// the problem, such as a revisit: the operator does not hand it over.
@@ -195,9 +200,14 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 	what := causeOf(w.st, e.IssueIID)
 	if !due {
 		row := w.row(e.IssueIID, what, e.OpenedAt.Time)
-		row.Trying, row.LeftByOwner = tryingFor(w.pilot, e), e.LeftByOwner
+		row.Trying, row.LeftByOwner = tryingFor(w.st, w.pilot, e), e.LeftByOwner
 		if t := w.impl[issueRef(w.st, e.IssueIID)]; row.Trying != "" && t != nil && t.RunPending() && t.Status.Phase == aiv1.TaskPhaseQueued {
 			row.Trying += " (waits for a free slot)"
+		}
+		if timed == nil {
+			if timed = question; question == problem.Question(e, nil, questions) {
+				holder = task
+			}
 		}
 		row.answers(holder, timed)
 		w.handling = append(w.handling, row)
@@ -223,6 +233,8 @@ func (w handOverWork) problem(e aiv1.ProblemStatus) {
 		it.PauseKind, it.PausedSince = kind, &since
 		it.Hold = e.IssueIID != 0 && heldItem(ap, e.IssueIID)
 	}
+	it.asks(question)
+	it.Blocks = problem.Blocked(w.st, e.IssueIID)
 	w.items = append(w.items, it)
 }
 
@@ -307,9 +319,13 @@ func (w handOverWork) title(iid int64) string {
 	return "Loose issues"
 }
 
-// tryingFor is what pilot, which can be nil, does about e: the step of its run while that
+// tryingFor is what happens with the problem e of st: its fix is in CI, or what
+// pilot, which can be nil, does about it, which is the step of its run while that
 // assesses e, else the last action that ran for it since it opened.
-func tryingFor(pilot *aiv1.AgentTask, e aiv1.ProblemStatus) string {
+func tryingFor(st, pilot *aiv1.AgentTask, e aiv1.ProblemStatus) string {
+	if onItsWay(st, e.IssueIID) != nil {
+		return fixInCI
+	}
 	if pilot == nil {
 		return ""
 	}

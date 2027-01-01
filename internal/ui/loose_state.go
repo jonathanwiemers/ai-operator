@@ -19,7 +19,8 @@ const (
 	LooseSectionNeedsYou LooseSection = "needsYou"
 	// LooseSectionOnIt: the operator works on its problem or answers its question.
 	LooseSectionOnIt LooseSection = "onIt"
-	// LooseSectionWorking: active, without a problem or a question.
+	// LooseSectionWorking: active, without a problem or a question, or its
+	// problem is fixed and only the pipeline has to end.
 	LooseSectionWorking LooseSection = "working"
 	// LooseSectionNext: pending, without a problem or a question.
 	LooseSectionNext LooseSection = "next"
@@ -80,13 +81,19 @@ type looseState struct {
 	// asks are the issues with an open question or a to-do of the Queue task that belongs
 	// to no problem; true: one of them waits for an owner. 0 is the queue.
 	asks map[int64]bool
+	// fixed are the issues whose cause is fixed (problem.OnItsWay): true while
+	// only their pipeline is in the way, false in the queue's own pause.
+	fixed map[int64]bool
 }
 
 func looseStateOf(qt *aiv1.AgentTask, tasks []aiv1.AgentTask, now time.Time) looseState {
-	s := looseState{items: map[int64]aiv1.AutopilotItemState{}, problems: map[int64]aiv1.ProblemStatus{}, asks: map[int64]bool{}}
+	s := looseState{items: map[int64]aiv1.AutopilotItemState{}, problems: map[int64]aiv1.ProblemStatus{}, asks: map[int64]bool{}, fixed: map[int64]bool{}}
 	if st := qt.Status.Autopilot; st != nil {
 		for _, it := range st.Items {
 			s.items[it.IID] = it.State
+			if problem.OnItsWay(qt, it.IID) {
+				s.fixed[it.IID] = onItsWay(qt, it.IID) != nil
+			}
 		}
 	}
 	for _, e := range openProblems(qt, func(iid int64) *aiv1.AgentTask { return issueTask(tasks, iid) }, now) {
@@ -120,6 +127,11 @@ func (s looseState) section(iid int64) LooseSection {
 		return LooseSectionFinished
 	}
 	if e, ok := s.problems[iid]; ok {
+		if moves, fixed := s.fixed[iid]; moves {
+			return LooseSectionWorking
+		} else if fixed {
+			return LooseSectionOnIt
+		}
 		if e.HandedOverAt != nil || e.LeftByOwner {
 			return LooseSectionNeedsYou
 		}

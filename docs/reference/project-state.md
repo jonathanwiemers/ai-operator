@@ -26,7 +26,7 @@ When several states apply, the first one wins:
 
 | `state` | Meaning |
 | --- | --- |
-| `needsYou` | Something in the [Inbox](../guides/when-you-are-needed.md) waits for an owner. `needs` has the `count`, and the issue, milestone and time of the item that waits longest. Lessons and your own plans do not count: they belong to no task of the project. |
+| `needsYou` | Something in the [Inbox](../guides/when-you-are-needed.md) waits for an owner. `needs` has the `count`, and the issue, milestone and time of the item that waits longest. `wait` is there too while a [held issue's fix is in CI](#a-held-issue-whose-fix-is-in-ci). Lessons and your own plans do not count: they belong to no task of the project. |
 | `overdue` | A run is stalled, for any reason. |
 | `slow` | One command of a run takes more than 10 minutes. |
 | `working` | A run is in progress. |
@@ -56,7 +56,7 @@ No answer names the command. It is on the task, for users with the
 | `budget` | The issue's or the milestone's budget is used. |
 | `retry` | A run that ran out of memory starts again. |
 | `suspended`, `pause` | The project is suspended; its autopilot is paused. |
-| `ci` | The pipeline of the last push. `since` is the end of the run that pushed. |
+| `ci` | The pipeline of the last push. `since` is the end of the run that pushed. `started` is true once the pipeline exists, `done` and `total` count its jobs while it is known; the counts are absent otherwise. |
 | `hold` | A held issue. |
 | `slot` | A free run slot, or room on a node. |
 | `milestone` | An earlier milestone: `behindIID`. |
@@ -96,6 +96,29 @@ An issue can wait for three more things:
 | `merge` | It is ready to merge, or is being merged. |
 | `review` | The review of its merge request. |
 | `dependency` | An issue that is not merged yet: `behindIID`. |
+
+### A held issue whose fix is in CI
+
+A held issue that lacks only the end of its pipeline needs nobody. Its state is
+`waiting` for `ci`, and `held` has the hold: its `kind`, its `reason`, `since`
+and `fixedAt`, when the cause was gone:
+
+```json
+{
+  "state": "waiting",
+  "wait": { "kind": "ci", "issueIID": 1383, "milestoneIID": 33, "nextIID": 1384, "since": "2026-12-31T13:48:00Z", "started": true, "done": 9, "total": 12 },
+  "held": { "kind": "findings", "reason": "1 blocking review finding", "since": "2026-12-30T23:10:00Z", "fixedAt": "2026-12-31T13:48:00Z" }
+}
+```
+
+- Its milestone and project have the same `wait`, with `nextIID`: the first open
+  issue that waits for it. This comes before a `pause` that is there only because
+  every running issue is held. The milestone's own `state` stays `paused`, and its
+  rows have `inCI`.
+- A paused milestone has this `wait` also next to a `run`, when another held
+  issue of it is being worked on.
+- A pause by an owner or for a budget comes first: then there is no `held`.
+- A hold from before the update has it from the operator's next check on.
 
 ## Running issues
 

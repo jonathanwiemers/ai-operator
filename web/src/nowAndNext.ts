@@ -85,11 +85,12 @@ export function nowAndNext({ milestone, items, tasks, queue, now }: NowAndNextIn
 }
 
 // words are a row's text and dot: the issue's work in the words of
-// workState.ts and a hold's reason after it, else fallback.
+// workState.ts and a hold's reason after it, else fallback. The reason of a hold
+// that is fixed is no news any more.
 function words(iid: number, work: WorkState | undefined, now: number, fallback: string, reason?: string): Pick<NowRow, 'text' | 'state'> {
   if (!work) return { text: `#${iid} ${fallback}` }
   const s = shownState(work, now)
-  return { text: [`#${iid} ${workText(s, now)}`, reason].filter(Boolean).join(' · '), state: s.state }
+  return { text: [`#${iid} ${workText(s, now)}`, s.held ? '' : reason].filter(Boolean).join(' · '), state: s.state }
 }
 
 const heldText = (reason: string | undefined) => (reason ? `held: ${reason}` : 'held')

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -168,6 +169,52 @@ func TestHandedOverIssueAsksOnce(t *testing.T) {
 	tasks[0].Status.Problems[0].HandedOverAt = ptrAgo(0)
 	if again := desk(t, tasks...).asked(t); again.Key == it.Key {
 		t.Errorf("a second hand-over keeps the key %q", again.Key)
+	}
+}
+
+// An item has the newest open question about its problem and the issues it
+// blocks, and waits since the hand-over.
+func TestHandedOverIssueQuestionAndBlocks(t *testing.T) {
+	q := func(id, text string, before time.Duration) aiv1.Prompt {
+		return aiv1.Prompt{ID: id, State: aiv1.PromptOpen, Question: text, PostedAt: ptrAgo(before), Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 12}}
+	}
+	tasks := heldQueue(handedOver(2 * time.Hour))
+	it := desk(t, tasks...).asked(t)
+	if it.Question != "" || it.QuestionID != "" || it.Blocks != nil || it.At == nil || !it.At.Equal(tasks[0].Status.Problems[0].HandedOverAt.Time) {
+		t.Errorf("without a question: %+v", it)
+	}
+	tasks[0].Status.Prompts = []aiv1.Prompt{q("Q1", "Pin it?", time.Hour), q("Q2", strings.Repeat("é", 200), time.Minute)}
+	tasks[0].Status.Autopilot.Items = append(tasks[0].Status.Autopilot.Items,
+		aiv1.AutopilotItem{IID: 13, State: aiv1.AutopilotItemPending, WaitsFor: []int64{12}}, aiv1.AutopilotItem{IID: 14, State: aiv1.AutopilotItemPending})
+	it = desk(t, tasks...).asked(t)
+	if it.QuestionID != "Q2" || it.Question != strings.Repeat("é", 139)+"…" || it.PromptID != "" || !slices.Equal(it.Blocks, []int64{13}) {
+		t.Errorf("with two questions: %+v", it)
+	}
+}
+
+// Scenario: a question that recommends doing nothing stays with the operator,
+// and can be answered in its row.
+func TestQuestionThatNeedsNobody(t *testing.T) {
+	tasks := heldQueue(nil)
+	tasks[0].Status.Prompts = []aiv1.Prompt{{ID: "Q4", State: aiv1.PromptOpen, Question: "Let it land on its own?", PostedAt: ptrAgo(time.Minute),
+		Options: []aiv1.PromptOption{{Label: "Do nothing", Recommended: true}}, Source: aiv1.PromptSource{Kind: aiv1.PromptAssessment, IssueIID: 12}}}
+	if row := desk(t, tasks...).quiet(t, 1)[0]; row.PromptID != "Q4" || row.Task != "orbit-queue" || row.AnswerAt != nil || row.What != "The job lint of #12 fails." {
+		t.Errorf("row %+v", row)
+	}
+}
+
+// Once the cause is fixed nobody is asked, also in the moment before the
+// operator takes the hand-over back.
+func TestFixedIssueIsHandledQuietly(t *testing.T) {
+	tasks := heldQueue(handedOver(time.Hour))
+	tasks[0].Status.Autopilot.Items[0].Hold.OnItsWaySince = ptrAgo(time.Minute)
+	if row := desk(t, tasks...).quiet(t, 1)[0]; row.Trying != fixInCI {
+		t.Errorf("row %+v", row)
+	}
+	tasks[0].Status.Problems[0].HandedOverAt, tasks[0].Status.Problems[0].HandedOverFor = nil, ""
+	v, _ := queueView(t, tasks)
+	if r := v.Reports[0]; r.Section != LooseSectionWorking || r.Trying != fixInCI || r.Report.Progress == nil || r.Report.Progress.Text != fixInCI || r.HandOverAt != nil {
+		t.Errorf("report %+v", r)
 	}
 }
 

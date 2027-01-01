@@ -8,7 +8,7 @@ import { queueTone } from '../src/projectQueue.ts'
 import { stateLine } from '../src/projectState.ts'
 import { releaseTone } from '../src/releaseRows.ts'
 import { taskStatus } from '../src/taskHealth.ts'
-import { shownState, stateColor, stateDot, stateWord, workLine, workText } from '../src/workState.ts'
+import { mergesItself, shownState, stateColor, stateDot, stateWord, wasHeld, workLine, workText } from '../src/workState.ts'
 
 const now = Date.parse('2026-12-29T14:00:00Z')
 const ago = (sec) => new Date(now - sec * 1000).toISOString()
@@ -17,6 +17,14 @@ const run = (over) => ({ state: 'working', issueIID: 5, milestoneIID: 12, task: 
 const work = (r) => ({ state: r.state, runs: 1, run: r })
 const waiting = (wait) => ({ state: 'waiting', wait })
 const clock = clockTime(at(-40), now)
+const hold = { since: at(14 * 60 + 8), fixedAt: at(8), kind: 'findings', reason: '1 blocking review finding' }
+const fixed = (wait) => shownState({ ...waiting({ kind: 'ci', issueIID: 5, since: at(8), ...wait }), held: hold }, now)
+
+test('wasHeld: from the hold to its fix, which does not count up', () => {
+  assert.equal(mergesItself, 'Merges by itself when green')
+  assert.equal(wasHeld(hold), 'Was held for 14h: 1 blocking review finding')
+  assert.equal(wasHeld({ ...hold, since: undefined, reason: '' }), 'Was held')
+})
 
 test('workLine and workText: next to a badge, and with the word first', () => {
   for (const [s, line, text] of [
@@ -39,6 +47,10 @@ test('workLine and workText: next to a badge, and with the word first', () => {
     [waiting({ kind: 'pause', since: at(90) }), 'Queue paused for 1h 30m', 'Waiting: queue paused for 1h 30m'],
     [shownState(waiting({ kind: 'ci', since: at(8) }), now), 'For 8m', 'In CI for 8m'],
     [shownState(waiting({ kind: 'ci' }), now), '', 'In CI'],
+    // Held, fixed, and only its pipeline has to end.
+    [fixed({ started: true, done: 1, total: 11 }), 'Fixed, 1 of 11 jobs done', 'In CI: fixed, 1 of 11 jobs done'],
+    [fixed({ started: true }), 'Fixed, the pipeline runs', 'In CI: fixed, the pipeline runs'],
+    [fixed({}), 'Fixed, waits for its pipeline', 'In CI: fixed, waits for its pipeline'],
     [waiting({ kind: 'hold', since: at(120) }), 'Held for 2h', 'Waiting: held for 2h'],
     [waiting({ kind: 'slot', since: at(6) }), 'No free slot for 6m', 'Waiting: no free slot for 6m'],
     [waiting({ kind: 'merge', since: at(4) }), 'Ready to merge for 4m', 'Waiting: ready to merge for 4m'],

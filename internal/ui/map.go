@@ -137,10 +137,12 @@ type MapMilestoneInfo struct {
 // WaitsFor are the open issues that must be merged first. Position is its place
 // in the order of the milestone or the queue, from 1.
 type MapIssueInfo struct {
-	State    string  `json:"state" tstype:"MilestoneIssueRow['state']"`
-	Position int     `json:"position,omitempty"`
-	Stage    Stage   `json:"stage,omitempty"`
-	Task     string  `json:"task,omitempty"`
+	State    string `json:"state" tstype:"MilestoneIssueRow['state']"`
+	Position int    `json:"position,omitempty"`
+	Stage    Stage  `json:"stage,omitempty"`
+	Task     string `json:"task,omitempty"`
+	// Hold is why it is held, unset once that is fixed and in CI: Work.Held has
+	// it then. Untrusted.
 	Hold     string  `json:"hold,omitempty"`
 	WaitsFor []int64 `json:"waitsFor,omitempty"`
 	// MergeRequestIID and MergedAt are those of a merged issue, which has no
@@ -409,6 +411,7 @@ func buildMap(in mapInput, now time.Time) MapSnapshot {
 		groupTasks(of, milestoneOf) // in place, else newWorks copies them
 		byKey[k] = newWorks(ap, of, needs, now)
 		st := byKey[k].project()
+		st.Wait = st.Wait.withoutJobs()
 		b.add(MapCard{ID: k, Kind: MapKindProject, Title: ap.Name, State: mapProjectState(st), URL: gitLabRef(ap).WebURL,
 			ProjectInfo: &MapProjectInfo{Path: ap.Spec.GitLab.Project, State: st, Done: len(in.done[k])}}, ap)
 	}
@@ -492,7 +495,7 @@ func (b *mapBuilder) milestones(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 		}
 		ms, progress := st.Spec.Milestone, liveProgress(st)
 		id := milestoneCardID(key, ms.IID)
-		info := &MapMilestoneInfo{State: state, Merged: progress.Merged, Total: progress.Total, Position: positions[ms.IID], Work: b.works.milestone(ms.IID)}
+		info := &MapMilestoneInfo{State: state, Merged: progress.Merged, Total: progress.Total, Position: positions[ms.IID], Work: b.works.milestone(ms.IID).withoutJobs()}
 		if a := st.Status.Autopilot; a != nil && a.Phase == aiv1.AutopilotPaused {
 			info.PausedReason = a.PausedReason
 			if a.PausedAt != nil {
@@ -500,7 +503,7 @@ func (b *mapBuilder) milestones(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 			}
 		}
 		b.add(MapCard{ID: id, Kind: MapKindMilestone, Parent: key, MilestoneIID: ms.IID, IID: ms.IID, Title: ms.Title,
-			State: mapMilestoneState(state), URL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(ap).WebURL, ms.IID), MilestoneInfo: info}, ap)
+			State: mapMilestoneState(state, info.Work), URL: fmt.Sprintf("%s/-/milestones/%d", gitLabRef(ap).WebURL, ms.IID), MilestoneInfo: info}, ap)
 		b.link(key, id, MapLinkKindOwns)
 		if p := info.Position; p > 0 {
 			queued[p] = id
@@ -527,7 +530,7 @@ func (b *mapBuilder) issues(ap *aiv1.AgentProject, st *aiv1.AgentTask, tasks []a
 	holds := map[int64]string{}
 	if a := st.Status.Autopilot; a != nil {
 		for _, it := range a.Items {
-			if it.Hold != nil && it.State == aiv1.AutopilotItemActive {
+			if it.Hold != nil && it.State == aiv1.AutopilotItemActive && onItsWay(st, it.IID) == nil {
 				holds[it.IID] = it.Hold.Reason
 			}
 		}
@@ -590,7 +593,7 @@ func (b *mapBuilder) issue(ap *aiv1.AgentProject, c MapCard, info *MapIssueInfo,
 			info.Transcript = &MapTranscript{Task: t.Name, Pod: t.Status.PodName, Run: transcriptRun(t)}
 		}
 	}
-	info.Work = b.works.issue(c.IID)
+	info.Work = b.works.issue(c.IID).withoutJobs()
 	c.Kind, c.State, c.IssueInfo = MapKindIssue, mapIssueState(info), info
 	c.URL = fmt.Sprintf("%s/-/issues/%d", gitLabRef(ap).WebURL, c.IID)
 	b.add(c, ap)
@@ -636,7 +639,7 @@ func (b *mapBuilder) queue(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 		}
 		open++
 		info := &MapIssueInfo{State: strings.ToLower(string(it.State)), Position: i + 1}
-		if it.Hold != nil && it.State == aiv1.AutopilotItemActive {
+		if it.Hold != nil && it.State == aiv1.AutopilotItemActive && onItsWay(qt, it.IID) == nil {
 			info.Hold = it.Hold.Reason
 		}
 		t := looseTask(tasks, it.IID)
@@ -660,8 +663,8 @@ func (b *mapBuilder) queue(ap *aiv1.AgentProject, tasks []aiv1.AgentTask) {
 			info.PausedSince = optTime(a.PausedAt.Time)
 		}
 	}
-	info.State, info.Work = state, b.works.queue()
-	b.add(MapCard{ID: id, Kind: MapKindQueue, Parent: key, Title: "Loose issues", State: mapMilestoneState(state), MilestoneInfo: info}, ap)
+	info.State, info.Work = state, b.works.queue().withoutJobs()
+	b.add(MapCard{ID: id, Kind: MapKindQueue, Parent: key, Title: "Loose issues", State: mapMilestoneState(state, info.Work), MilestoneInfo: info}, ap)
 	b.link(key, id, MapLinkKindOwns)
 }
 
@@ -936,7 +939,12 @@ func mapRunState(s RunState) MapState {
 	return MapStateRunning
 }
 
-func mapMilestoneState(s MilestoneState) MapState {
+// mapMilestoneState is the state of the card of a milestone, or the queue, in
+// state s. One that is paused runs while a fix of it is in CI, as work says.
+func mapMilestoneState(s MilestoneState, work *WorkState) MapState {
+	if s == MilestoneStatePaused && work != nil && inCI(work.Wait) {
+		return MapStateRunning
+	}
 	switch s {
 	case MilestoneStateRunning:
 		return MapStateRunning

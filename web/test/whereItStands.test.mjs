@@ -8,6 +8,8 @@ const now = Date.parse('2026-12-03T12:00:00Z')
 const item = (iid, state, lane, extra = {}) => ({ iid, title: `Issue ${iid}`, state, lane, ...extra })
 const four = (last) => [item(916, 'Merged', 'done'), item(917, 'Merged', 'done'), item(918, 'Merged', 'done'), last]
 const prompt = (id, issueIID, question = `${id}?`) => ({ id, kind: 'assessment', question, options: [], state: 'open', ...(issueIID ? { issueIID } : {}) })
+// needs are Inbox items of problems of these issues; 0 is the milestone.
+const needs = (...iids) => iids.map((iid) => ({ kind: 'problem', key: `p${iid}`, ...(iid && { issueIID: iid }) }))
 const milestone = (over) => ({ iid: 72, title: 'Desk', state: 'running', issues: [], prompts: [], tasks: [], ...over })
 
 test('whereItStands: running, nothing needs you, says what it waits for', () => {
@@ -35,6 +37,7 @@ test('whereItStands: paused with a hold names the held issue and its reason', ()
   const w = whereItStands(
     milestone({
       state: 'paused',
+      inbox: needs(919),
       issues: [{ iid: 919, title: 'Web', state: 'active' }],
       autopilot: { phase: 'Paused', pauseKind: 'ciFailed', pausedFor: 919, pauseIssue: 919, pausedReason: 'CI is red on web', holds: [hold], items: four(item(919, 'Active', 'held', { hold })) },
     }),
@@ -47,16 +50,38 @@ test('whereItStands: paused with a hold names the held issue and its reason', ()
 })
 
 test('whereItStands: a pause without a reason uses its kind, the milestone without an issue', () => {
-  const w = whereItStands(milestone({ state: 'paused', autopilot: { phase: 'Paused', pauseKind: 'release', holds: [], items: [] } }), now)
+  const w = whereItStands(milestone({ state: 'paused', inbox: needs(0), autopilot: { phase: 'Paused', pauseKind: 'release', holds: [], items: [] } }), now)
   assert.equal(w.line, 'Paused · The milestone needs you: The final release failed twice')
 })
 
 test('whereItStands: the summary of a pause and of a hold says what is wrong', () => {
   const report = (what) => ({ summary: { what, by: 'pilot', at: '' }, tried: [] })
   const pause = { phase: 'Paused', pauseKind: 'stuck', pausedReason: 'stuck: nothing', report: report('#14 waits for #12, which was skipped.'), holds: [], items: [] }
-  assert.equal(whereItStands(milestone({ state: 'paused', autopilot: pause }), now).line, 'Paused · The milestone needs you: #14 waits for #12, which was skipped.')
+  assert.equal(whereItStands(milestone({ state: 'paused', inbox: needs(0), autopilot: pause }), now).line, 'Paused · The milestone needs you: #14 waits for #12, which was skipped.')
   const hold = { iid: 919, title: '', kind: 'ciRed', reason: 'red', since: '', report: report('The lint image is too old.') }
-  assert.equal(whereItStands(milestone({ autopilot: { phase: 'Running', holds: [hold], items: [] } }), now).top.text, '#919 needs you: The lint image is too old.')
+  assert.equal(whereItStands(milestone({ inbox: needs(919), autopilot: { phase: 'Running', holds: [hold], items: [] } }), now).top.text, '#919 needs you: The lint image is too old.')
+})
+
+test('whereItStands: an owner paused it, or left a problem: nobody is needed', () => {
+  const owner = { phase: 'Paused', pauseKind: 'owner', pausedReason: 'paused by @ada', holds: [], items: [] }
+  assert.equal(whereItStands(milestone({ state: 'paused', autopilot: owner }), now).line, 'Paused · The milestone is paused: paused by @ada')
+  const left = { iid: 919, kind: 'ciRed', reason: 'red', report: { tried: [], leftByOwner: true } }
+  assert.equal(whereItStands(milestone({ autopilot: { phase: 'Running', holds: [left], items: [] } }), now).top.text, '#919 was left as it is: red')
+})
+
+test('whereItStands: #1383 before and after its fix, and next to one that needs you', () => {
+  const ci = { state: 'waiting', wait: { kind: 'ci', issueIID: 1383, nextIID: 1384, started: true, done: 1, total: 11 } }
+  const hold = { iid: 1383, kind: 'findings', reason: '1 blocking review finding' }
+  const m = (work, more = {}) => milestone({
+    state: 'paused', work, ...more,
+    autopilot: { phase: 'Paused', pauseKind: 'stuck', pausedReason: 'every running issue is held', holds: [hold, ...(more.holds ?? [])], items: [item(1383, 'Active', 'held', { work: work.wait && { ...ci, held: hold } })] },
+  })
+  const before = whereItStands(m({ state: 'needsYou' }, { inbox: needs(1383) }), now)
+  assert.equal(before.line, 'Paused · 0/1 merged · #1383 needs you: 1 blocking review finding')
+  const after = whereItStands(m(ci), now)
+  assert.deepEqual([after.line, after.top, after.rest], ['In CI · 0/1 merged · #1383 fixed, 1 of 11 jobs done, then #1384', undefined, []])
+  const both = whereItStands(m({ ...ci, state: 'needsYou' }, { inbox: needs(1385), holds: [{ iid: 1385, kind: 'ciRed', reason: 'red' }] }), now)
+  assert.deepEqual([both.line, both.rest], ['In CI · 0/1 merged · #1385 needs you: red', []])
 })
 
 test('whereItStands: waiting for its turn', () => {
@@ -93,6 +118,7 @@ test('whereItStands: the pause comes first, then holds, questions and proposals'
   const w = whereItStands(
     milestone({
       state: 'paused',
+      inbox: needs(912, 901, 908, 0, 905),
       prompts: [prompt('Q1', 0, 'Which way?'), prompt('Q2', 905)],
       autopilot: { phase: 'Paused', pauseKind: 'cycle', pauseIssue: 912, pausedReason: 'cycle', holds: [hold(901), hold(908)], items: [] },
       pilot: { task: 'pilot', proposals: [{ id: 2, summary: 'Merge it' }] },
@@ -120,7 +146,7 @@ test('whereItStands: what the operator works on comes last and needs nobody', ()
   const hold = (iid, progress) => ({ iid, title: '', kind: 'ciRed', reason: 'red', since: '', report: { tried: [], progress } })
   const on = hold(918, { text: 'A new run starts.', used: 1, max: 3 })
   assert.equal(whereItStands(milestone({ autopilot: { phase: 'Running', holds: [on], items: [] } }), now).top.text, '#918 has the operator on it: red')
-  const both = whereItStands(milestone({ autopilot: { phase: 'Running', holds: [on, hold(919)], items: [] } }), now)
+  const both = whereItStands(milestone({ inbox: needs(919), autopilot: { phase: 'Running', holds: [on, hold(919)], items: [] } }), now)
   assert.equal(both.top.text, '#919 needs you: red')
   assert.deepEqual(both.rest.map((n) => n.key), ['issue-918'])
 })

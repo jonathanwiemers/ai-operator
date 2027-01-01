@@ -3429,7 +3429,8 @@ counted tries per problem; more tools are later steps of
   `Coordinate` task remembers the keys handed over, those that hold first,
   then up to 100 that ended: a key wakes the pilot once, also when its event
   ends and comes back (a label flapped), so nobody can run up pods that
-  way; an owner's pause forgets the keys that wait for its end; a new head, a new reason or a
+  way; an owner's pause forgets the keys that wait for its end, and a fix on its way or a
+  run at work those of the hold (`waitsForTheFix`); a new head, a new reason or a
   [failed try](#looking-again-after-a-try) is a new key. A key still in
   the spec is not handed over again, in case the status patch failed after
   the update, and an assessed event leaves the spec only once the status
@@ -3790,8 +3791,17 @@ counted tries per problem; more tools are later steps of
   * *Reasons,* the first that is true: `triesUsed`, `ownersChoice`,
     `pilotUnavailable`, `noProgress`. A prompt with an `answerAt` ahead comes
     before all of them: the problem is not handed over. A hand-over stays until
-    an owner acts (`ownerActedOn`), the problem ends or a new timed answer is
-    announced. A cause older than the owner's last action does not count again.
+    an owner acts (`ownerActedOn`), the problem ends, its fix is on its way or a new
+    timed answer is announced. A cause older than the owner's last action does not count again.
+  * *On its way:* `items[].hold.onItsWaySince` is set while the gate lacks only the end of
+    a pipeline (`resumeHolds`; the checks are shared with `gateCheck`, which answers
+    `gateWaiting` meanwhile because of the working label). `problem.OnItsWay` then says
+    that nobody is needed: no hand-over, no pilot event, and `promptResolved` closes the open
+    assessments as `causeFixed`. Only a hold has it, not a pause at a limit of 1. A
+    pipeline that does not start is `noProgress` after `escalateAfter`.
+  * *"Do nothing":* a pilot's prompt that recommends an option without an effect is no
+    `ownersChoice` by itself, unless `escalateAfter` is 0, an owner opened it again or its
+    answer lapsed. An agent's question always is.
   * *No progress:* `lastProgressAt` moves when `progressHash` changes, and on
     every poll while a run that is not stalled or a pipeline goes on. A known
     end of a wait (`waitEnd`) counts from that end. The clock is `IdleSince` in
@@ -3946,7 +3956,7 @@ deciding it. An answer records `answered` by `owner`, a
 [timed one](#timed-answers) by `operator`. The lifetime check
 (`promptResolved` in `prompt_lifetime.go`, run by `syncPrompts`) records
 `expired`, `stateChanged`, `mainHealthy`, `agentRanAgain`,
-`budgetResolved`, `pauseOver`, `ciGreen` or `issueDone`, by `operator`; a `pauseOver`
+`budgetResolved`, `pauseOver`, `ciGreen`, `causeFixed` or `issueDone`, by `operator`; a `pauseOver`
 of a `pause-` or stalled event takes the milestone's
 `status.autopilot.resumedBy` once it is no longer paused (a hold records
 no resolver, so a `stuck/` event stays `operator`). `ciGreen` (`ciHoldLifted`)

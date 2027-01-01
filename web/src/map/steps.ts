@@ -7,7 +7,7 @@ import type { CIJobs, ReviewFinding, ReviewRound } from '../generated/api'
 import type { MapCard, ReleaseView, Task } from '../generated/views'
 import type { CIState } from '../types'
 import { ciLabel, plural, relTime, stageInfo } from '../format.ts'
-import { ciRuns } from './describe.ts'
+import { ciLine } from './describe.ts'
 import { jobsLine, jobsTogether } from './jobs.ts'
 import { versionOf } from './pages.ts'
 import { capital, shownState, stepWords, workLine } from '../workState.ts'
@@ -192,7 +192,7 @@ export function stepsOf(f: StepFacts): IssueStep[] {
   // What it does or waits for stands at the step it is at.
   // In CI is also the moment between a red pipeline and what fixes it.
   const runs = work?.state === 'inCI' && (!ci || ci === 'Pending' || ci === 'Running')
-  const doing = work ? (runs ? ciRuns(workLine(work, now), jobsLine(f.jobs)) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
+  const doing = work ? (runs ? ciLine(work, now, f.jobs) : workLine(work, now)) : i?.hold ? `Held: ${i.hold}` : i?.stage && at ? stageInfo[i.stage].hint : ''
   const merged = i?.state === 'merged'
   const mr = f.mergeRequestIID ?? i?.mergeRequestIID ?? run?.mergeRequestIID
   const where = at === 'over' ? keys.length : at ? keys.indexOf(at) : -1

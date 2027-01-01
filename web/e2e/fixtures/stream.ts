@@ -249,6 +249,8 @@ export const paymentsMilestone: MilestoneView = {
   title: payments.title,
   webURL: milestoneURL(payments.iid),
   state: 'paused',
+  // served (inbox.ts) fills it from the pause, holds, prompts and proposals.
+  inbox: [],
   spec: specTask(payments, 'Paused'),
   issues: [
     {
@@ -658,6 +660,8 @@ export const paymentsMilestone: MilestoneView = {
 // GET /projects/team-a/shop/milestones/12: running, what the project page
 // loads for its context panel.
 export const checkoutMilestone: MilestoneView = {
+  // served (inbox.ts) fills it from the pause, holds, prompts and proposals.
+  inbox: [],
   projectState: shopState,
   working,
   ...cost('21.10', 4_050_000),

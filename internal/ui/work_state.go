@@ -35,10 +35,25 @@ type WorkState struct {
 	Runs     int       `json:"runs,omitempty"`
 	Run      *StateRun `json:"run,omitempty"`
 	NextSlow *StateRun `json:"nextSlow,omitempty"`
-	// Wait is what is in the way, set with waiting only.
+	// Wait is as in ProjectState. Of a paused milestone also next to a run: the
+	// held issue whose fix is in CI.
 	Wait *StateWait `json:"wait,omitempty"`
+	// Held is set for an issue that waits for CI and was held: the cause is
+	// fixed, and it merges by itself once the pipeline is green.
+	Held *WorkHeld `json:"held,omitempty"`
 	// Failed is set with failed only.
 	Failed *WorkFailure `json:"failed,omitempty"`
+}
+
+// WorkHeld is the hold of an issue whose cause is fixed: the issue merges by
+// itself once its pipeline is green.
+type WorkHeld struct {
+	Since *time.Time `json:"since,omitempty"`
+	// FixedAt is when the fix was reviewed and only its pipeline was missing.
+	FixedAt *time.Time     `json:"fixedAt,omitempty"`
+	Kind    aiv1.PauseKind `json:"kind"`
+	// Reason is what held it. Untrusted: it can quote titles and job names.
+	Reason string `json:"reason"`
 }
 
 // WorkFailureKind is how an issue failed.
@@ -183,7 +198,16 @@ func (w *works) milestone(iid int64) *WorkState {
 	if s.State == ProjectIdle {
 		return nil
 	}
+	if s.Run != nil && slices.ContainsFunc(w.byMilestone[iid], isPaused) {
+		// The run is of another held issue: its pause is none all the same.
+		s.Wait = fixWait(w.byMilestone[iid])
+	}
 	return &WorkState{State: WorkStateKind(s.State), Needs: s.Needs, Runs: s.Runs, Run: s.Run, NextSlow: s.NextSlow, Wait: s.Wait}
+}
+
+// isPaused reports whether the milestone or queue of its spec or Queue task t is paused.
+func isPaused(t aiv1.AgentTask) bool {
+	return t.Status.Autopilot != nil && t.Status.Autopilot.Phase == aiv1.AutopilotPaused
 }
 
 // queue is what goes on in the loose issues queue.
@@ -282,10 +306,21 @@ func (w *works) issueState(iid int64) *WorkState {
 	failed := w.failed(t)
 	if s.Wait = w.issueWait(it, one, failed != nil); s.Wait != nil {
 		s.State = WorkWaiting
+		if h := w.onItsWay(it); h != nil && s.Wait.Kind == ProjectWaitCI {
+			s.Held = &WorkHeld{Since: optTime(h.Since.Time), FixedAt: optTime(h.OnItsWaySince.Time), Kind: h.Kind, Reason: h.Reason}
+		}
 		return s
 	}
 	s.State, s.Failed = WorkFailed, failed
 	return s
+}
+
+// onItsWay is the hold of it while its fix is on its way, else nil.
+func (w *works) onItsWay(it workItem) *aiv1.ItemHold {
+	if it.AutopilotItem == nil {
+		return nil
+	}
+	return onItsWay(&w.tasks[it.holder], it.IID)
 }
 
 // hasRun reports whether t started a run so far. A blocked task counts: it
@@ -347,6 +382,9 @@ func (w *works) issueWait(it workItem, one []aiv1.AgentTask, failed bool) *State
 	}
 	if ci := ciWait(w.p, one, w.now); ci != nil {
 		return ci
+	}
+	if w.onItsWay(it) != nil {
+		return ciWaitOf(t) // also before its pipeline is known
 	}
 	if it.AutopilotItem != nil {
 		if l := w.autopilotWait(it, failed); l != nil {

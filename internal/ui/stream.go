@@ -590,7 +590,7 @@ type InboxItem struct {
 	Project   string `json:"project"`
 	Kind      string `json:"kind" tstype:"'task' | 'problem' | 'proposal' | 'pause' | 'prompt' | 'pilotError' | 'companionReady' | 'budgetWarning' | 'plan' | 'dependency' | 'lesson'"`
 	Task      string `json:"task,omitempty"`
-	// Plan is the ready plan's name (kind plan).
+	// Plan is the name of the plan that is ready or stopped (kind plan).
 	Plan         string `json:"plan,omitempty"`
 	IssueIID     int64  `json:"issueIID,omitempty"`
 	MilestoneIID int64  `json:"milestoneIID,omitempty"`
@@ -603,11 +603,23 @@ type InboxItem struct {
 	// not done yet (kinds problem and prompt). Untrusted.
 	ToDo string `json:"toDo,omitempty"`
 	// PromptID is the open prompt (kind prompt); Reason is its kind.
-	PromptID string     `json:"promptID,omitempty"`
-	Title    string     `json:"title"`
-	Reason   string     `json:"reason"`
-	At       *time.Time `json:"at,omitempty"`
-	URL      string     `json:"url,omitempty"`
+	PromptID string `json:"promptID,omitempty"`
+	// Question is the newest open question about a problem that waits for an
+	// owner, cut, and QuestionID its prompt; unset without one. Untrusted.
+	Question   string `json:"question,omitempty"`
+	QuestionID string `json:"questionID,omitempty"`
+	// Blocks are the open issues that wait for the problem's issue
+	// (problem.Blocked).
+	Blocks []int64 `json:"blocks,omitempty"`
+	// Failed: the last turn of the plan did not finish (kind plan); Reason
+	// says why.
+	Failed bool   `json:"failed,omitempty"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
+	// At is since when it waits: of a problem, its hand-over, or when an owner
+	// chose the fix by hand.
+	At  *time.Time `json:"at,omitempty"`
+	URL string     `json:"url,omitempty"`
 	// PauseKind is the cause of a paused autopilot (kind pause).
 	PauseKind aiv1.PauseKind `json:"pauseKind,omitempty"`
 	// PausedSince is when the pause started (kind pause), from
@@ -833,6 +845,13 @@ func inboxOf(projects map[string]*aiv1.AgentProject, tasks []aiv1.AgentTask, now
 	return items
 }
 
+// asks names the open question q, which can be nil, on the item of a problem.
+func (it *InboxItem) asks(q *aiv1.Prompt) {
+	if q != nil {
+		it.Question, it.QuestionID = truncateRunes(q.Question, inboxTitleMax), q.ID
+	}
+}
+
 // inboxKey identifies it across loads: namespace/project/kind and the parts
 // of its kind, joined by "/", a zero number or empty string as an empty part.
 // A problem is keyed by milestone, issue and the time it was handed over: each
@@ -940,9 +959,13 @@ func problemItems(base InboxItem, t *aiv1.AgentTask, now time.Time) []InboxItem 
 			it.PauseKind, it.PausedSince = kind, &since
 			it.Hold = iid != 0 && heldItem(a, iid)
 		}
-		if q := problem.ToDo(aiv1.ProblemStatus{IssueIID: iid, Kind: string(it.PauseKind)}, t.Status.Prompts); q != nil {
-			it.ToDo = q.ToDo().Label
+		e := aiv1.ProblemStatus{IssueIID: iid, Kind: string(it.PauseKind)}
+		if q := problem.ToDo(e, t.Status.Prompts); q != nil {
+			at := q.Answer.At.Time
+			it.ToDo, it.At = q.ToDo().Label, &at
 		}
+		it.asks(problem.Question(e, t.Status.Prompts, nil))
+		it.Blocks = problem.Blocked(t, iid)
 		items = append(items, it)
 	}
 	return items

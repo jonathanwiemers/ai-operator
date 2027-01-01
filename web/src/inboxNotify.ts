@@ -23,6 +23,9 @@ export function seenKeys(items: InboxItem[]): Set<string> {
   return new Set(items.map((i) => i.key))
 }
 
+// planWord is what a plan's item says of it: its last turn ended, or failed.
+export const planWord = (item: Pick<InboxItem, 'failed'>): string => (item.failed ? 'Plan stopped' : 'Plan ready')
+
 interface NotificationText {
   title: string
   body: string
@@ -86,7 +89,7 @@ export function notificationText(item: InboxItem): NotificationText {
     case 'plan':
       // A plan agent's finished turn: the reason is the start of its reply,
       // or why the turn did not finish.
-      return { title: `Plan ready · ${item.title || 'Untitled plan'}`, body: item.reason }
+      return { title: `${planWord(item)} · ${item.title || 'Untitled plan'}`, body: item.reason }
     default: {
       // A task that needs input, or one that failed or is blocked (the
       // failed category).

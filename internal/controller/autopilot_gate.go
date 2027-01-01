@@ -62,9 +62,7 @@ func strandedRun(task *aiv1.AgentTask) bool {
 // pass and announces a failure for another reason.
 func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv1.AgentTask) gateResult {
 	wf := a.spec.Workflow
-	failed := func(byRun bool, kind aiv1.PauseKind, format string, args ...any) gateResult {
-		return gateResult{state: gateFailed, kind: kind, reason: fmt.Sprintf(format, args...), byRun: byRun}
-	}
+	failed := gateFailure
 	stalled := a.stalledPast(it.IID, task)
 	switch {
 	case is.HasLabel(wf.NeedsInputLabel) && task != nil && companionCIRed(task) != "":
@@ -90,6 +88,26 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 	case !is.HasLabel(wf.ReviewLabel) || task == nil || task.RunPending() || task.Status.Blocked != nil:
 		return gateResult{state: gateWaiting} // blocked: waits for an outside reason
 	}
+	if g := a.reviewCheck(it, task); g.state != gatePassed {
+		return g
+	}
+	for _, g := range a.ciChecks(it, task) {
+		if g.state != gatePassed {
+			return g
+		}
+	}
+	return gateResult{state: gatePassed}
+}
+
+// gateFailure is a failed check of the merge gate.
+func gateFailure(byRun bool, kind aiv1.PauseKind, format string, args ...any) gateResult {
+	return gateResult{state: gateFailed, kind: kind, reason: fmt.Sprintf(format, args...), byRun: byRun}
+}
+
+// reviewCheck is the gate's check of the last run and its review, behind the
+// workflow labels: gatePassed once only CI is left to judge.
+func (a *autopilot) reviewCheck(it *aiv1.AutopilotItem, task *aiv1.AgentTask) gateResult {
+	failed := gateFailure
 	run := task.Status.Run
 	// An owner's merge override skips the review checks for its head.
 	reviewed := !a.overridden(it, run.PushedSHA, run)
@@ -120,32 +138,47 @@ func (a *autopilot) gateCheck(it *aiv1.AutopilotItem, is gitlab.Issue, task *aiv
 			}
 		}
 	}
+	return gateResult{state: gatePassed}
+}
+
+// ciChecks is the gate's check of each pipeline of it's pushed heads: home
+// first, then the companions in label order; none while CI is disabled.
+func (a *autopilot) ciChecks(it *aiv1.AutopilotItem, task *aiv1.AgentTask) []gateResult {
 	if a.spec.CI.Disabled {
-		return gateResult{state: gatePassed}
+		return nil
 	}
+	out := []gateResult{homeCICheck(it, task)}
+	for _, c := range pushedCompanions(task) {
+		out = append(out, companionCICheck(&c, task.Status.CI.CompanionCI(c.Project)))
+	}
+	return out
+}
+
+func homeCICheck(it *aiv1.AutopilotItem, task *aiv1.AgentTask) gateResult {
 	switch ci := task.Status.CI; {
-	case ci == nil || ci.SHA != run.PushedSHA || !ci.State.Final():
+	case ci == nil || ci.SHA != task.Status.Run.PushedSHA || !ci.State.Final():
 		return gateResult{state: gateCIUnfinished}
 	case ci.State == aiv1.CIStateCanceled:
-		return failed(true, aiv1.PauseCICanceled, "the pipeline of !%d was canceled", it.MergeRequestIID)
+		return gateFailure(true, aiv1.PauseCICanceled, "the pipeline of !%d was canceled", it.MergeRequestIID)
 	case ci.State == aiv1.CIStateBaseFailing:
-		return failed(true, aiv1.PauseCIRed, "CI of !%d is red with jobs that also fail on the default branch (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
+		return gateFailure(true, aiv1.PauseCIRed, "CI of !%d is red with jobs that also fail on the default branch (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
 	case ci.State == aiv1.CIStateFailed:
-		return failed(true, aiv1.PauseCIRed, "CI of !%d is red (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
+		return gateFailure(true, aiv1.PauseCIRed, "CI of !%d is red (%s)", it.MergeRequestIID, problem.JobList(ci.FailedJobs))
 	}
-	// Every companion must be green on its pushed head too, checked in label
-	// order. No pipeline (None) passes like at home: its landing checks it
-	// again before its merge.
-	for _, c := range pushedCompanions(task) {
-		ref := companionRef(&c)
-		switch cc := task.Status.CI.CompanionCI(c.Project); {
-		case cc == nil || cc.SHA != c.PushedSHA || !cc.State.Final():
-			return gateResult{state: gateCIUnfinished}
-		case cc.State == aiv1.CIStateCanceled:
-			return failed(true, aiv1.PauseCICanceled, "the pipeline of the companion %s was canceled", ref)
-		case cc.State == aiv1.CIStateFailed:
-			return failed(true, aiv1.PauseCIRed, "CI of the companion %s is red (%s)", ref, problem.JobList(cc.FailedJobs))
-		}
+	return gateResult{state: gatePassed}
+}
+
+// companionCICheck: a companion must be green on its pushed head too. No
+// pipeline (None) passes like at home: its landing checks it again before its
+// merge.
+func companionCICheck(c *aiv1.CompanionRun, cc *aiv1.CompanionCI) gateResult {
+	switch ref := companionRef(c); {
+	case cc == nil || cc.SHA != c.PushedSHA || !cc.State.Final():
+		return gateResult{state: gateCIUnfinished}
+	case cc.State == aiv1.CIStateCanceled:
+		return gateFailure(true, aiv1.PauseCICanceled, "the pipeline of the companion %s was canceled", ref)
+	case cc.State == aiv1.CIStateFailed:
+		return gateFailure(true, aiv1.PauseCIRed, "CI of the companion %s is red (%s)", ref, problem.JobList(cc.FailedJobs))
 	}
 	return gateResult{state: gatePassed}
 }

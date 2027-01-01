@@ -9,6 +9,7 @@ import { innerScrollers } from './desk'
 import { journeyAt } from './journey'
 import { answer, answerProblems, now } from './fixtures'
 import { ago } from './fixtures/clock'
+import { served } from './fixtures/inbox'
 import { paymentsMilestone } from './fixtures/stream'
 import type { ExitView, MilestoneView, PromptView } from '../src/types'
 
@@ -173,7 +174,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, size:
     }
     if (p.endsWith(`/tasks/${m.spec.name}/chat`)) return r.fulfill({ status: 200, json: { messages: [] } })
     const list = `${milestonePath}/problems`
-    const body = p === milestonePath ? m : p === list ? answerProblems(m, undefined) : p.startsWith(`${list}/`) ? answerProblems(m, p.slice(list.length + 1)) : answer(p, url.searchParams)
+    const body = p === milestonePath ? served(m) : p === list ? answerProblems(m, undefined) : p.startsWith(`${list}/`) ? answerProblems(m, p.slice(list.length + 1)) : answer(p, url.searchParams)
     if (body === undefined) {
       problems.push(`${req.method()} ${url.pathname}`)
       return r.fulfill({ status: 404, json: { error: 'no fixture' } })

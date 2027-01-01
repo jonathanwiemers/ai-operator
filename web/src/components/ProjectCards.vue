@@ -6,9 +6,9 @@ import UProgress from '@nuxt/ui/components/Progress.vue'
 import Badge from './Badge.vue'
 import ProjectStateLine from './ProjectStateLine.vue'
 import { useNow } from '../live'
-import { progressBar, progressUI, stateTone } from '../milestoneRows'
+import { milestoneBadge, progressBar, progressUI } from '../milestoneRows'
 import { stateCounts, type ProjectCard, type StateKind } from '../projectCards'
-import { shownState, stateDot, workText } from '../workState'
+import { capital, shownState, stateDot, workText } from '../workState'
 import UChip from '@nuxt/ui/components/Chip.vue'
 import { computed } from 'vue'
 
@@ -51,7 +51,7 @@ const groups = (c: ProjectCard) => [
     .map((g: Group) => ({ key: g.milestoneIID ?? 'loose', iid: g.milestoneIID, title: g.title, milestone: undefined, issues: g.issues })),
 ]
 const bar = (m: ProjectCard['building'][number]) => progressBar(m.progress)
-const label = (s: string) => (s === 'paused' ? 'Paused' : 'Running')
+
 
 // A link's look: below 760 px at least 44 px high.
 const link = { color: 'neutral', variant: 'link', class: 'min-h-11 max-w-full px-0 tablet:min-h-0' } as const
@@ -108,7 +108,7 @@ const head = 'm-0 mb-1 text-xs font-semibold text-(--text-3)'
             <UButton v-if="g.iid" v-bind="link" :to="milestoneTo(c, g.iid)" class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ g.title }}</UButton>
             <UButton v-else v-bind="link" :to="projectTo(c, 'loose')" class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ g.title }}</UButton>
             <template v-if="g.milestone">
-              <Badge :tone="stateTone(g.milestone.state)">{{ label(g.milestone.state) }}</Badge>
+              <Badge :tone="milestoneBadge(g.milestone).tone">{{ capital(milestoneBadge(g.milestone).label) }}</Badge>
               <span class="flex min-w-32 flex-1 items-center gap-2">
                 <UProgress v-bind="progressUI" :model-value="bar(g.milestone).value" :max="bar(g.milestone).max" :get-value-label="() => bar(g.milestone!).label" />
                 <span class="text-xs whitespace-nowrap text-(--text-2) tabular-nums">{{ g.milestone.progress.merged }}/{{ g.milestone.progress.total }}</span>

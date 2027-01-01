@@ -422,6 +422,28 @@ const inCards = [
   { what: 'a release', cardID: `${m14}/r1`, needs: null, talk: everywhere },
   { what: 'an agent', cardID: besideCard.id, needs: null, talk: everywhere },
 ]
+// R10 of "Desk: 'Needs you' only when an owner is needed": the question first, then
+// what waits for it and for how long. A card without room has it in its name.
+for (const size of widths)
+  test(`a need says the question, what it blocks and how long it waits@${size.width}`, async ({ page, baseURL }) => {
+    const asks = 'Merge !306 with the red check web, or fix it first?'
+    const held = item({ kind: 'problem', issueIID: 284, hold: true, title: 'Explain the providers in the shop guide', reason: 'CI is red.', question: asks, blocks: [285, 286], at: ago(150) })
+    await start(page, baseURL, `/map?at=${id(284)}`, size, server(heldAt(ago(150))), snapshot({ [id(284)]: [held] }))
+    await still(page, id(284))
+    const all = `${asks} Blocks #285 and #286. Waiting for you for 2 h`
+    await expect(card(page, id(284)).locator('[data-map-link]')).toHaveAccessibleName(new RegExp(`, Needs you, .*${all.replace('?', '\\?')}$`))
+    await page.locator('[data-map-needs]').click()
+    const need = panel(page).locator('[data-map-need]')
+    await expect(need).toHaveAttribute('aria-label', all)
+    await expect(need).toContainText('Blocks #285 and #286 · Waiting for you for 2 h')
+    await page.goto('/map?view=list')
+    await expect(page.locator(`[data-map-row="${id(284)}"]`).getByRole('link', { name: `Needs you: ${all}` })).toBeVisible()
+    await page.goto(`/map?at=${encodeURIComponent(id(284))}&page=1`)
+    const own = page.locator('[data-map-page-needs]')
+    await expect(own.getByRole('button', { name: all })).toContainText(asks)
+    await expect(own.locator('[data-map-need-rest]')).toHaveText('Blocks #285 and #286 · Waiting for you for 2 h')
+  })
+
 for (const touch of [false, true])
   test.describe(touch ? 'by touch' : 'by mouse', () => {
     test.use({ hasTouch: touch })
@@ -1493,6 +1515,10 @@ for (const [what, needy] of [
     if (needy) expect(new Set(Object.values(list))).toEqual(new Set(['Needs you, warning']))
     await page.getByRole('link', { name: 'Show the map' }).click()
     await press(page, 't')
+    // On a project the box for a new plan takes the focus, and the panel stays with its
+    // card until one leaves the box.
+    await expect(box(page)).toBeFocused()
+    await box(page).blur()
     for (const c of kinds) {
       await page.evaluate((to) => history.pushState({}, '', `/map?at=${encodeURIComponent(to)}`), c)
       await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate', { state: {} })))
@@ -1502,11 +1528,12 @@ for (const [what, needy] of [
       // way there.
       const large = needy ? /\/i28[1-4]$/.test(c) : c === id(282)
       await expect(card(page, c).locator('[data-map-work-head]'), c).toHaveCount(large ? 1 : 0)
-      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}${large ? ', .+' : '(, After #\\d+)?'}$`))
+      expect(await card(page, c).locator('[data-map-link]').getAttribute('aria-label'), c).toMatch(new RegExp(`, ${list[c]!.split(', ')[0]}${large ? ', .+' : needy ? '(, .+)?' : '(, After #\\d+)?'}$`))
       // A small card has only the sign; on a tile its word has the colour one
       // reads there, and the state is the fill. So it is in the header of a large card.
+      // A low milestone has the buttons in place of the word: their label is not it.
       const [says] = list[c]!.split(', ')
-      const word = card(page, c).locator('article').getByText(says!, { exact: true }).first()
+      const word = card(page, c).locator('article').getByText(says!, { exact: true }).and(page.locator(':not([data-slot="label"])')).first()
       const solid = await card(page, c).locator('article').evaluate((e) => (!e.classList.contains('bg-(--fill)') && !e.querySelector('[data-map-work-head]') ? '' : e.classList.contains('[--fill:var(--accent-2)]') ? 'warning' : e.classList.contains('[--fill:var(--map-run)]') ? 'progress' : ''))
       if (await word.count()) expect(solid ? `${says}, ${solid}` : await said(word), `the card ${c}`).toBe(list[c])
     }

@@ -98,6 +98,12 @@ test('the step it is at says what it does, those to come say little', () => {
   assert.equal(s.release.line, 'With the next release, after #7')
 })
 
+test('the CI step of a fix in CI runs like any other', () => {
+  const work = { ...wait('ci'), held: { kind: 'findings', reason: 'x' } }
+  const s = steps({ card: card('running', { work }), task: task({ run: { runCount: 2, pushedSHA: 'a' }, ci: { sha: 'a', state: 'Running' } }), jobs: { passed: 1, failed: 1, running: 9 } })
+  assert.deepEqual([s.ci.state, s.ci.line, s.merge.state], ['now', 'Fixed, 2 of 11 jobs done', 'next'])
+})
+
 test('a later run says that the steps before it were there already', () => {
   const s = steps({ card: card('running', { work: run('4 merge main') }), task: task({ run: { runCount: 2, reviewRounds: [{ run: 1, round: 1 }, { run: 1, round: 2 }] }, ci: { state: 'Failed' } }), releasesKnown: true })
   assert.deepEqual(Object.values(s).map((x) => x.state), ['now', 'next', 'next', 'next', 'none'])

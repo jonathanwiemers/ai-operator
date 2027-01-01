@@ -331,13 +331,13 @@ func TestProposalsInAnOwnersPause(t *testing.T) {
 	st := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Autopilot: &aiv1.AutopilotStatus{Phase: aiv1.AutopilotPaused, PauseKind: aiv1.PauseOwner}}}
 	coord := &aiv1.AgentTask{Status: aiv1.AgentTaskStatus{Run: aiv1.RunStatus{ObservedRunRequest: 3}}}
 	ps := []aiv1.PilotProposal{{Source: "event/stuck/1/sha1@3"}, {Source: "event/stuck/2/sha1~1@4"}, {Source: "event/main-red/50@3"}, {Source: "note/7"}}
-	rest, later, dropped := inOwnersPause(st, coord, ps)
+	rest, later, dropped := outdated(st, coord, ps)
 	if len(rest) != 2 || rest[0].Source != ps[2].Source || rest[1].Source != ps[3].Source ||
 		len(later) != 1 || later[0].Source != ps[1].Source || len(dropped) != 1 || dropped[0].Source != ps[0].Source {
 		t.Fatalf("rest %+v, later %+v, dropped %+v", rest, later, dropped)
 	}
 	st.Status.Autopilot.Phase = aiv1.AutopilotRunning
-	if rest, later, dropped = inOwnersPause(st, coord, ps); len(rest) != 4 || len(later)+len(dropped) != 0 {
+	if rest, later, dropped = outdated(st, coord, ps); len(rest) != 4 || len(later)+len(dropped) != 0 {
 		t.Fatalf("outside a pause all go on: %+v %+v %+v", rest, later, dropped)
 	}
 }

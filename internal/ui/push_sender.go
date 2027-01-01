@@ -225,11 +225,13 @@ type pushMessage struct {
 var errPushTooBig = errors.New("push payload too big")
 
 // pushPayload is the JSON of c, at most maxPushPayload bytes: the item's
-// reason (an event's data.reason) is cut first, then its title.
+// reason (an event's data.reason) is cut first, then its question and title. It
+// leaves out the issues a problem blocks, which no notification names.
 func pushPayload(c pushCandidate) ([]byte, error) {
 	if c.Item != nil {
 		it := *c.Item
-		return fitPushPayload(func() ([]byte, error) { return json.Marshal(pushMessage{Item: &it}) }, &it.Reason, &it.Title)
+		it.Blocks = nil
+		return fitPushPayload(func() ([]byte, error) { return json.Marshal(pushMessage{Item: &it}) }, &it.Reason, &it.Question, &it.Title)
 	}
 	ev := *c.Event
 	ev.Data = maps.Clone(ev.Data)

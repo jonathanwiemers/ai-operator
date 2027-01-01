@@ -11,7 +11,7 @@ import { inbox } from './fixtures/rail'
 import { handling } from './fixtures/stream'
 import { refundsPrompt, refundsTask } from './fixtures/task'
 import { journeyAt } from './journey'
-import type { HandlingItem, InboxResponse } from '../src/generated/views'
+import type { HandlingItem, InboxItem, InboxResponse } from '../src/generated/views'
 
 const section = (page: Page) => page.getByRole('region', { name: /^The operator is on it/ })
 const rows = (page: Page) => section(page).getByRole('listitem')
@@ -77,6 +77,30 @@ for (const size of widths) {
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
   })
 }
+
+// R10 of "Desk: 'Needs you' only when an owner is needed": a row says first what
+// to decide, then what waits for it and for how long.
+for (const size of widths)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a problem's row says the question, what it blocks and how long it waits@${size.width}-${colorScheme}`, async ({ page, baseURL }) => {
+      await page.emulateMedia({ colorScheme })
+      const problem: InboxItem = {
+        ...openItem, kind: 'problem', reason: 'CI is **red** on !306. The fix failed twice.', at: ago(150), promptID: undefined, blocks: [282, 283], key: 'problem-281',
+      }
+      const items = [{ ...problem, question: 'Merge it with the red check `web`?' }, { ...problem, issueIID: 285, title: 'Ship the labels', blocks: undefined, key: 'problem-285' }]
+      const problems = await open(page, baseURL, size, { items, handling })
+      const [asks, tells] = [page.locator('main [data-inbox-kind="problem"]').nth(0), page.locator('main [data-inbox-kind="problem"]').nth(1)]
+      await expect(asks.getByRole('link')).toHaveText('#281 Merge it with the red check web?')
+      await expect(asks).toContainText(`${openItem.title} · Blocks #282 and #283`)
+      await expect(asks).toContainText('CI is red on !306. The fix failed twice.')
+      await expect(asks.locator('time')).toHaveText('Waiting for you for 2 h')
+      await expect(tells.getByRole('link')).toHaveText('#285 CI is red on !306.')
+      await expect(tells).not.toContainText('Blocks')
+      expect(await innerScrollers(page), 'only the page body scrolls').toEqual([])
+      const { violations } = await new AxeBuilder({ page }).include('main [data-inbox-kind="problem"]').withTags(a11yTags).analyze()
+      expect(violations.map((v) => v.id)).toEqual([])
+      expect(problems).toEqual(none)
+    })
 
 test('a held issue under retry shows with nothing open and counts nowhere', async ({ page, baseURL }) => {
   const problems = await open(page, baseURL, widths[2]!, { items: [], handling: [held] })

@@ -221,7 +221,8 @@ const laneHead = 'm-0 mb-1 px-3 text-xs font-semibold tracking-normal text-(--te
           </span>
         </div>
         <div v-if="q.lane === 'held' && q.hold" class="ml-[26px] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs" data-hold>
-          <span v-if="q.hold.reason || !q.work" class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere] text-(--text-2)"><LocalText :text="q.hold.reason || 'Held.'" /></span>
+          <!-- Its line says what it was held for once that is fixed. -->
+          <span v-if="(q.hold.reason || !q.work) && !q.work?.held" class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere] text-(--text-2)"><LocalText :text="q.hold.reason || 'Held.'" /></span>
           <Badge v-if="q.ciGreenSinceHold" tone="success" data-ci-green-since-hold>CI green since the hold</Badge>
           <UButton
             v-if="canResume"

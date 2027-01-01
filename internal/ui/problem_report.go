@@ -164,6 +164,8 @@ func (l problemTries) progress(e aiv1.ProblemStatus) *ProblemProgress {
 	t := issueTask(l.tasks, e.IssueIID)
 	ap := l.st.Status.Autopilot
 	switch {
+	case onItsWay(l.st, e.IssueIID) != nil:
+		p.Text, p.Since = fixInCI, at(problem.FixedAt(l.st, e.IssueIID))
 	case t != nil && meta.IsStatusConditionTrue(t.Status.Conditions, aiv1.ConditionStalled):
 		p.Text = "The run hangs. The pilot looks at it."
 	case t != nil && t.RunPending() && t.Status.Run.DeferredUntil != nil && t.Status.Run.DeferredUntil.After(time.Now()):

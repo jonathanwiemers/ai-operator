@@ -2574,7 +2574,8 @@ export interface PilotSpec {
   /**
    * EscalateAfter is how long any problem of an autopilot milestone or of
    * the loose issues queue may stay without progress before the owners are
-   * asked. 0 turns that off; the other reasons to ask them stay.
+   * asked. 0 turns that off; the other reasons to ask them stay, and a
+   * question that recommends to do nothing then asks them at once.
    * +kubebuilder:default="2h"
    * +optional
    */
@@ -4616,6 +4617,15 @@ export interface ItemHold {
    * +optional
    */
   resumeWhenReady?: boolean;
+  /**
+   * OnItsWaySince is when the operator saw that the cause of the hold is
+   * fixed and the merge gate lacks only the end of a pipeline: of the
+   * pushed head, or of a companion's. The issue then needs nobody. The hold
+   * stays until the gate passes. Empty while that is not so; checked every
+   * poll.
+   * +optional
+   */
+  onItsWaySince?: string;
   /**
    * MergeCause is AutopilotStatus.MergeCause for a mergeRequest hold.
    * +optional
@@ -9282,7 +9292,7 @@ export const PromptExpired: PromptState = "expired";
 /**
  * PromptClosedReason is why a prompt closed (status prompts' closedReason).
  * Prompts closed before it was recorded have none.
- * +kubebuilder:validation:Enum=answered;expired;stateChanged;mainHealthy;agentRanAgain;budgetResolved;pauseOver;issueDone;replaced;ciGreen
+ * +kubebuilder:validation:Enum=answered;expired;stateChanged;mainHealthy;agentRanAgain;budgetResolved;pauseOver;issueDone;replaced;ciGreen;causeFixed
  */
 export type PromptClosedReason = string;
 /**
@@ -9326,6 +9336,10 @@ export const ClosedReplaced: PromptClosedReason = "replaced";
  * ClosedCIGreen: CI turned green, so the hold over the issue lifted.
  */
 export const ClosedCIGreen: PromptClosedReason = "ciGreen";
+/**
+ * ClosedCauseFixed: what held the issue is fixed, and its pipeline runs.
+ */
+export const ClosedCauseFixed: PromptClosedReason = "causeFixed";
 export const MaxPrompts = 20;
 export const MaxPromptQuestion = 1000;
 export const MaxPromptContext = 8 << 10;

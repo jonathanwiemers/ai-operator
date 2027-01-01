@@ -1,4 +1,4 @@
-import { SlowAfter, type ProjectState, type StateRun, type StateWait, type WorkState } from './generated/views.ts'
+import { SlowAfter, type ProjectState, type StateRun, type StateWait, type WorkHeld, type WorkState } from './generated/views.ts'
 import { clockTime, durationShort, plural, type Tone } from './format.ts'
 
 // The words and colours of what goes on in a project, a milestone, an issue or
@@ -133,6 +133,23 @@ function runLine(r: StateRun, now: number): string {
   return join(what, r.state === 'slow' ? activeText({ progressAt: r.progressAt }, now) : actionText(r, now))
 }
 
+// fixedLine is how far the pipeline of a held issue is whose cause is fixed.
+// jobs are those the view knows itself, else the wait has them.
+export function fixedLine(w: StateWait | undefined, jobs?: { done: number; total: number }): string {
+  const { done = 0, total = 0 } = jobs?.total ? jobs : (w ?? {})
+  if (total) return `Fixed, ${done} of ${total} ${plural(total, 'job')} done`
+  return w?.started ? 'Fixed, the pipeline runs' : 'Fixed, waits for its pipeline'
+}
+
+// heldWords are the details next to fixedLine: what happens next, and for how
+// long and why the issue was held. That time ended with the fix. The reason is
+// untrusted.
+export const mergesItself = 'Merges by itself when green'
+export function wasHeld({ since: from, fixedAt, reason }: WorkHeld): string {
+  const time = from && fixedAt ? ` for ${durationShort(Math.max(0, (Date.parse(fixedAt) - Date.parse(from)) / 1000))}` : ''
+  return `Was held${time}${reason ? `: ${reason}` : ''}`
+}
+
 function waitLine(w: StateWait, now: number): string {
   const time = since(w.since, now)
   switch (w.kind) {
@@ -181,6 +198,7 @@ function line(s: Shown<WorkState>, now: number): string {
   }
   if (s.failed) return `${failures[s.failed.kind]}${s.failed.since ? ` ${durationShort(age(s.failed.since, now))} ago` : ''}`
   if (s.run) return runLine(s.run, now)
+  if (s.held) return lower(fixedLine(s.wait))
   return s.wait ? waitLine(s.wait, now) : ''
 }
 

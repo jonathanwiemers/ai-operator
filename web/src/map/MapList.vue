@@ -12,6 +12,7 @@ import Badge from '../components/Badge.vue'
 import ExtLink from '../components/ExtLink.vue'
 import type { MapCard } from '../generated/views'
 import { inboxRoute } from '../inboxRoute'
+import { needName } from '../needText'
 import { insideKey, mapAt, pageAt } from './address'
 import type { Parts } from './atWork'
 import { describe, doneWords, pageOf, removedNames } from './describe'
@@ -53,7 +54,7 @@ const title = 'min-w-0 font-semibold [overflow-wrap:anywhere]'
         <span v-else :class="title">{{ r.text.title }}</span>
         <span class="text-meta text-(--text-2) [overflow-wrap:anywhere]">{{ lineOf(r.card, r.text.line) }}</span>
         <RouterLink v-if="r.card.projectInfo?.done && !inside" :to="mapAt({ inside: r.card.id, list: true })" class="inline-flex min-h-6 items-center text-meta" :aria-label="`${doneWords(r.card.projectInfo.done)} in ${r.text.title}`" data-map-row-done>{{ doneWords(r.card.projectInfo.done) }}</RouterLink>
-        <RouterLink v-for="n in r.card.needs" :key="n.key" :to="inboxRoute(n)" class="inline-flex min-h-6 items-center text-meta font-semibold text-(--tone-warning-fg)">Needs you: {{ n.title || r.text.title }}</RouterLink>
+        <RouterLink v-for="n in r.card.needs" :key="n.key" :to="inboxRoute(n)" class="inline-flex min-h-6 items-center text-meta font-semibold text-(--tone-warning-fg)">Needs you: {{ needName(n, now, r.card.title) || r.text.title }}</RouterLink>
         <UButton v-if="r.over" color="neutral" variant="ghost" size="xs" icon="i-lucide-maximize-2" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="pageAt(r.card.id, 'map', { inside, list: true })" :aria-label="`Open: ${[r.text.ref, r.text.title].filter(Boolean).join(' ')}`" data-map-row-open />
         <UButton v-if="r.card.kind === 'project' && !inside" color="neutral" variant="ghost" size="xs" icon="i-lucide-maximize-2" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :to="mapAt({ inside: r.card.id, list: true })" :aria-label="`Open: ${r.text.title}`" data-map-row-open />
         <UButton v-if="r.card.monthInfo && !r.card.monthInfo.newest" color="neutral" variant="ghost" size="xs" :icon="r.card.monthInfo.open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="max-tablet:min-h-11 max-tablet:min-w-11 max-tablet:justify-center" :aria-label="`Milestones of ${r.text.title}`" :aria-expanded="r.card.monthInfo.open" data-map-row-month @click="emit('month', r.card.id)" />

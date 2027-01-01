@@ -17,6 +17,7 @@ import WhereItStandsNeed from '../components/WhereItStandsNeed.vue'
 import type { InboxItem, LooseIssues, MapCard, MilestoneView, PlanView } from '../generated/views'
 import { inboxRoute } from '../inboxRoute'
 import { ownersNote } from '../looseIssues'
+import { needName, restLine } from '../needText'
 import { promptKey } from '../promptCard'
 import MapQuestion from './MapQuestion.vue'
 import MapQueueRow from './MapQueueRow.vue'
@@ -75,7 +76,13 @@ defineExpose({
     return b ? root.value?.querySelector<HTMLElement>(`[data-map-need="${CSS.escape(b.key)}"]`) : null
   },
 })
-const nameOf = (b: Block) => props.needs.find((n) => b.items.includes(n.key))?.title || 'Needs you'
+// itemOf is the item a block is named for: one with a question, if there is one.
+const itemOf = (b: Block) => {
+  const own = props.needs.filter((n) => b.items.includes(n.key))
+  return own.find((n) => n.question) ?? own[0]
+}
+const rest = (b: Block) => (itemOf(b) ? restLine(itemOf(b)!, props.now) : '')
+const nameOf = (b: Block) => (itemOf(b) && needName(itemOf(b)!, props.now, props.card.title)) || 'Needs you'
 
 const wizard = ref(false)
 const owner = computed(() => !!props.plan?.permissions.steer)
@@ -87,7 +94,7 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
   <section v-if="blocks.length || waiting || questions || had" ref="root" class="grid min-w-0 gap-3" aria-label="Needs you" data-map-panel-needs>
     <h3 v-if="blocks.length || questions" class="m-0 text-map-note font-medium text-(--text-2)">Needs you</h3>
     <div v-for="b in blocks" :key="b.key" class="grid min-w-0 gap-2" role="group" :aria-label="nameOf(b)" :data-map-need="b.key">
-      <WhereItStandsNeed v-if="b.kind === 'milestone' && milestone" v-bind="at" :milestone="milestone" :need="b.need" :since="b.since" />
+      <WhereItStandsNeed v-if="b.kind === 'milestone' && milestone" v-bind="at" :milestone="milestone" :need="b.need" :since="b.since" :item="itemOf(b)" />
       <PromptCard v-else-if="b.kind === 'prompt'" :key="promptKey(b.prompt)" v-bind="at" :prompt="b.prompt" unanchored />
       <MapQuestion v-else-if="b.kind === 'question'" v-bind="at" :task="b.task" :prompt-i-d="b.promptID" :skip="b.skip" />
       <template v-else-if="b.kind === 'proposal'">
@@ -101,12 +108,13 @@ const cannot = (whose: string) => (props.chatOff ? `${chatOffText} Answer in Git
         <p v-if="!take && loose" class="m-0 text-(--text-2)">{{ chatOff ? chatOffText : ownersNote(loose.ownerSubjects) }}</p>
       </template>
       <template v-else-if="b.kind === 'dependency' || b.kind === 'plan' || b.kind === 'link'">
-        <p v-if="b.item.reason && b.kind !== 'plan'" class="m-0 line-clamp-4 text-(--text-2) wrap-anywhere">{{ b.item.reason }}</p>
+        <p v-if="b.item.reason && b.kind !== 'plan'" class="m-0 line-clamp-4 text-(--text-2) wrap-anywhere">{{ b.item.question || b.item.reason }}</p>
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <UNavigationMenu orientation="vertical" color="neutral" class="min-w-0 flex-1" :aria-label="b.item.title || 'Its page'" :items="[{ label: b.item.title || 'Open its page', to: inboxRoute(b.item), icon: 'i-lucide-arrow-right' }]" />
           <DependencyDismiss v-if="b.kind === 'dependency' && b.item.mr" :key="b.item.at" v-bind="{ namespace: card.namespace, project: card.project }" :mr="b.item.mr" :task="b.item.task" :at="b.item.at" />
         </div>
       </template>
+      <p v-if="b.kind !== 'milestone' && rest(b)" class="m-0 text-meta text-(--text-2)" data-map-need-rest>{{ rest(b) }}</p>
     </div>
     <div v-if="questions && plan" data-map-need="decisions">
       <PlanWizardButton v-if="owner" :decisions="plan.decisions" :phase="plan.phase" @open="wizard = true" />

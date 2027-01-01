@@ -158,8 +158,8 @@ A person the operator mentions and asks about a milestone, named with `/agent ow
 
 ### Needs you
 
-What waits for a milestone's owners: its open [problems](#problem-thread),
-each with its thread, and the pilot's proposals. The *Where it stands* card
+What waits for a milestone's owners: the [problems](#problem-thread)
+[handed over](#hand-over) to them, the questions nobody else answers, and the pilot's proposals. The *Where it stands* card
 under the message box of its Cockpit in the [Desk](#desk) shows them. See
 [The Desk](../guides/desk.md#where-it-stands).
 
