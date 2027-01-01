@@ -101,6 +101,10 @@ var defaultRunnerResources = corev1.ResourceRequirements{
 // read decides whether a pilot's pod gets the service account that may read
 // the cluster, and its runner container the readable namespaces.
 func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, cr crossRepoLists, language string, id gitIdentity, read PilotClusterRead) *corev1.Pod {
+	return buildPodWithBroker(task, spec, deskURL, cr, language, id, read, PodBroker{})
+}
+
+func buildPodWithBroker(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, cr crossRepoLists, language string, id gitIdentity, read PilotClusterRead, broker PodBroker) *corev1.Pod {
 	own := []corev1.EnvVar{{Name: "AI_TASK_NAME", Value: task.Name}, namespaceEnv("AI_TASK_NAMESPACE")}
 	extra := append(cr.env(), read.env(task, spec)...)
 	annotations := map[string]string{}
@@ -110,7 +114,7 @@ func buildPod(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, deskURL string, 
 		annotations[AnnotationCompanion] = project
 	}
 	meta := metav1.ObjectMeta{Name: task.Name, Namespace: task.Namespace, Labels: taskLabels(task), Annotations: annotations}
-	pod := workspacePod(meta, spec, deskURL, language, id, []string{"ai-runner"}, own, extra, agentResources(task, spec))
+	pod := workspacePod(meta, spec, deskURL, language, id, []string{"ai-runner"}, own, extra, agentResources(task, spec), broker)
 	pod.Spec.ServiceAccountName = read.account(task, spec)
 	return pod
 }
@@ -148,7 +152,8 @@ func namespaceEnv(name string) corev1.EnvVar {
 // meta.Name on the PVC naming.Workspace(meta.Name), the runner running
 // command with own first in its environment and extra after the log level,
 // the agent container with agentRes. meta.Annotations must not be nil.
-func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, language string, id gitIdentity, command []string, own, extra []corev1.EnvVar, agentRes corev1.ResourceRequirements) *corev1.Pod {
+func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, language string, id gitIdentity, command []string, own, extra []corev1.EnvVar, agentRes corev1.ResourceRequirements, broker PodBroker) *corev1.Pod {
+	broker = broker.forAgents(spec.Agents)
 	agents := spec.Agents
 	claim := naming.Workspace(meta.Name)
 	runnerEnv := append(own, []corev1.EnvVar{
@@ -237,9 +242,18 @@ func workspacePod(meta metav1.ObjectMeta, spec aiv1.AgentProjectSpec, deskURL, l
 		Resources:       initResources,
 		SecurityContext: containerSecurity(true),
 	}}
+	brokerEnv := broker.agentEnv(spec.GitLab.Project, meta.Namespace, meta.Name)
+	if broker.enabled() {
+		if brokerEnv == nil {
+			meta.Annotations[AnnotationOIDCBrokerError] = "credential_issue_failed"
+		} else {
+			meta.Annotations[AnnotationOIDCBroker] = broker.annotation(spec.GitLab.Project)
+		}
+	}
+	agentEnvironment := overrideEnv(agentEnv(agents, language, append(cacheEnv, gitEnv...)...), brokerEnv)
 	podSpec.Containers = []corev1.Container{
 		runnerContainer(agents, command, runnerEnv, runnerMounts),
-		agentContainer(agents, agentEnv(agents, language, append(cacheEnv, gitEnv...)...), agentMounts, agentRes),
+		agentContainer(agents, agentEnvironment, agentMounts, agentRes),
 	}
 
 	return &corev1.Pod{ObjectMeta: meta, Spec: podSpec}
@@ -307,7 +321,8 @@ func agentContainer(agents aiv1.AgentsSpec, env []corev1.EnvVar, mounts []corev1
 
 // agentEnv is the agent container's environment: extra goes before the log
 // level, then AI_AGENT_LANGUAGE when language is set (the operator's
-// --agent-language), then the project's agents.env, which can override both.
+// --agent-language), then the project's agents.env, which can override both
+// except for operator-issued AI_OIDC_* settings.
 func agentEnv(agents aiv1.AgentsSpec, language string, extra ...corev1.EnvVar) []corev1.EnvVar {
 	env := []corev1.EnvVar{
 		{Name: "AI_WORKSPACE", Value: WorkspaceMountPath},
@@ -320,7 +335,16 @@ func agentEnv(agents aiv1.AgentsSpec, language string, extra ...corev1.EnvVar) [
 	if language != "" {
 		env = append(env, corev1.EnvVar{Name: "AI_AGENT_LANGUAGE", Value: language})
 	}
-	return append(env, agents.Env...)
+	for _, variable := range agents.Env {
+		// OIDC helper settings are issued by the trusted operator, never by
+		// project configuration. The broker override below adds them only for
+		// projects that explicitly opt into Vibe.
+		if strings.HasPrefix(variable.Name, "AI_OIDC_") {
+			continue
+		}
+		env = append(env, variable)
+	}
+	return env
 }
 
 func logLevelEnv(agents aiv1.AgentsSpec) []corev1.EnvVar {
@@ -415,6 +439,14 @@ func companionToken(task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRe
 // another companion token than the task needs now, or, for a pilot, with
 // another service account or other values to redact than it should have (read).
 func podOutdated(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists, read PilotClusterRead) bool {
+	return podOutdatedWithBroker(pod, task, spec, cr, read, PodBroker{})
+}
+
+func podOutdatedWithBroker(pod *corev1.Pod, task *aiv1.AgentTask, spec aiv1.AgentProjectSpec, cr crossRepoLists, read PilotClusterRead, broker PodBroker) bool {
+	broker = broker.forAgents(spec.Agents)
+	if brokerPodOutdated(pod, broker, spec.GitLab.Project) {
+		return true
+	}
 	if task.Spec.Type == aiv1.TaskTypeCoordinate && (pod.Spec.ServiceAccountName != read.account(task, spec) || read.redactOutdated(pod, task, spec)) {
 		return true
 	}

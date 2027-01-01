@@ -38,6 +38,7 @@ func TestEnvSecrets(t *testing.T) {
 		"CLAUDE_CODE_OAUTH_TOKEN=oauth-TESTSECRET",
 		"ANTHROPIC_API_KEY=sk-ant-TESTSECRET",
 		"AI_RESEARCH_DB_PASSWORD=db-TESTSECRET",
+		"AI_OIDC_POD_CREDENTIAL=pod-TESTSECRET",
 		"client_secret=lower-TESTSECRET",
 		"SHORT_TOKEN=abc",
 		"NUMBER_KEY=1234567890",
@@ -45,7 +46,7 @@ func TestEnvSecrets(t *testing.T) {
 		"HOME=/home/agent/workspace",
 		"NO_VALUE_TOKEN",
 	}
-	want := []string{"glpat-TESTSECRET", "oauth-TESTSECRET", "sk-ant-TESTSECRET", "db-TESTSECRET", "lower-TESTSECRET"}
+	want := []string{"glpat-TESTSECRET", "oauth-TESTSECRET", "sk-ant-TESTSECRET", "db-TESTSECRET", "pod-TESTSECRET", "lower-TESTSECRET"}
 	if got := EnvSecrets(env); !slices.Equal(got, want) {
 		t.Errorf("EnvSecrets = %q, want %q", got, want)
 	}

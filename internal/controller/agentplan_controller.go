@@ -47,6 +47,8 @@ type AgentPlanReconciler struct {
 	// AgentLanguage is the operator's --agent-language, set as AI_AGENT_LANGUAGE
 	// in the agent container; empty sets nothing (no language rule).
 	AgentLanguage string
+	// Broker issues agent-only OIDC pod credentials when enabled.
+	Broker PodBroker
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 
@@ -125,7 +127,20 @@ func (r *AgentPlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if err := r.getOrCreate(ctx, buildPlanClaim(&plan, spec)); err != nil {
 		return ctrl.Result{}, err
 	}
-	pod := buildPlanPod(&plan, spec, r.Config, r.AgentLanguage, projectGitIdentity(&project))
+	pod := buildPlanPodWithBroker(&plan, spec, r.Config, r.AgentLanguage, projectGitIdentity(&project), r.Broker)
+	if err := brokerPodError(pod); err != nil {
+		return ctrl.Result{}, err
+	}
+	existing := &corev1.Pod{}
+	err := r.Get(ctx, client.ObjectKeyFromObject(pod), existing)
+	switch {
+	case err == nil && brokerPodOutdated(existing, r.Broker.forAgents(spec.Agents), spec.GitLab.Project):
+		if err := r.Delete(ctx, existing); err != nil && !apierrors.IsNotFound(err) {
+			return ctrl.Result{}, err
+		}
+	case err != nil && !apierrors.IsNotFound(err):
+		return ctrl.Result{}, err
+	}
 	if err := r.getOrCreate(ctx, pod); err != nil {
 		return ctrl.Result{}, err
 	}

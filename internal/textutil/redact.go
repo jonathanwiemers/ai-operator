@@ -41,9 +41,9 @@ func Redact(s string, secrets ...string) string {
 }
 
 // EnvSecrets returns the values of the variables in env (NAME=value) whose
-// names mark a credential: ending in TOKEN or _KEY, or holding SECRET or
-// PASSWORD. Values shorter than 8 bytes or without a letter are left out: a
-// number would also match counts and IDs, and in JSON (the agent server's
+// names mark a credential: ending in TOKEN, _KEY or CREDENTIAL, or holding
+// SECRET or PASSWORD. Values shorter than 8 bytes or without a letter are left
+// out: a number would also match counts and IDs, and in JSON (the agent server's
 // responses) a JSON number.
 func EnvSecrets(env []string) []string {
 	var out []string
@@ -51,7 +51,7 @@ func EnvSecrets(env []string) []string {
 		name, v, _ := strings.Cut(kv, "=")
 		n := strings.ToUpper(name)
 		hasLetter := strings.ContainsFunc(v, unicode.IsLetter)
-		if len(v) >= minSecretLen && hasLetter && (strings.HasSuffix(n, "TOKEN") || strings.HasSuffix(n, "_KEY") ||
+		if len(v) >= minSecretLen && hasLetter && (strings.HasSuffix(n, "TOKEN") || strings.HasSuffix(n, "_KEY") || strings.HasSuffix(n, "CREDENTIAL") ||
 			strings.Contains(n, "SECRET") || strings.Contains(n, "PASSWORD")) {
 			out = append(out, v)
 		}

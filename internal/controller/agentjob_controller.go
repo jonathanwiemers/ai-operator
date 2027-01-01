@@ -70,6 +70,8 @@ type AgentJobReconciler struct {
 	// do not set agents.image and agents.logLevel.
 	DefaultAgentImage    string
 	DefaultAgentLogLevel aiv1.LogLevel
+	// Broker issues agent-only OIDC pod credentials when enabled.
+	Broker PodBroker
 	// DB takes the calls of finished jobs. nil: jobs have no history.
 	DB ResearchDB
 	// HistoryRetention is how long the calls are kept, 0 means
@@ -160,6 +162,12 @@ func (r *AgentJobReconciler) start(ctx context.Context, job *aiv1.AgentJob, pod 
 	if problem != "" {
 		return fail(problem)
 	}
+	if pod != nil && !foreign && brokerPodOutdated(pod, r.Broker.forAgents(spec.Agents), spec.GitLab.Project) {
+		if err := r.Delete(ctx, pod); err != nil && !apierrors.IsNotFound(err) {
+			return ctrl.Result{}, err
+		}
+		pod = nil
+	}
 
 	started := metav1.NewTime(now)
 	if pod != nil {
@@ -190,7 +198,10 @@ func (r *AgentJobReconciler) start(ctx context.Context, job *aiv1.AgentJob, pod 
 		if limit := jobClient.MaxConcurrent; taken >= limit {
 			return wait(fmt.Sprintf("waiting for a free slot (%d of %d in use)", limit, limit), jobSlotRetry)
 		}
-		pod = buildJobPod(job, spec)
+		pod = buildJobPodWithBroker(job, spec, r.Broker)
+		if err := brokerPodError(pod); err != nil {
+			return ctrl.Result{}, err
+		}
 		if err := controllerutil.SetControllerReference(job, pod, r.Scheme); err != nil {
 			return ctrl.Result{}, err
 		}

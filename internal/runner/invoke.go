@@ -61,7 +61,14 @@ func invokeAs[T any](ctx context.Context, r *Runner, role aiv1.RoleSpec, inv Inv
 // invokeOn runs a role on its own engine (see invoke). The result says
 // which engine and model ran.
 func (r *Runner) invokeOn(ctx context.Context, role aiv1.RoleSpec, inv Invocation, fullPrompt string) (*Result, error) {
+	inv = withVibeModels(inv, r.projectSpec)
 	inv = r.withStepGate(role, r.withWebResearch(role, r.withReadGate(role, r.withSubagents(role, withMCP(role, inv)))))
+	if !role.Engine.ClaudeCLI() {
+		// Fallback calls reuse the configured role's invocation. Clear
+		// call-site-baked Claude controls for the actual fallback engine.
+		inv.NoPersistence = false
+		inv.BashMaxOutputChars = 0
+	}
 	inv.LogPrompt = r.logPrompts
 	inv.CountLines = implementerKind(inv.Kind)
 	// A running claude implementer call can take a message (LocalAgent.Message).
@@ -249,7 +256,7 @@ func roleInvocation(role aiv1.RoleSpec, system string, tools []string, schema st
 		tools = role.AllowedTools
 	}
 	var bash int32
-	if role.BashMaxOutputChars != nil {
+	if role.Engine.ClaudeCLI() && role.BashMaxOutputChars != nil {
 		bash = *role.BashMaxOutputChars
 	}
 	return Invocation{
@@ -262,4 +269,12 @@ func roleInvocation(role aiv1.RoleSpec, system string, tools []string, schema st
 		JSONSchema:         schema,
 		ReadOnly:           readOnly,
 	}
+}
+
+// withNoPersistence maps the runner's one-shot persistence choice to engines
+// that implement it. Other engines keep their own session behavior; in
+// particular Vibe must not receive Claude's --no-session-persistence field.
+func withNoPersistence(inv Invocation, engine aiv1.Engine) Invocation {
+	inv.NoPersistence = engine.ClaudeCLI()
+	return inv
 }

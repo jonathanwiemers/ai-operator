@@ -29,7 +29,12 @@ func jobLabels(job *aiv1.AgentJob) map[string]string {
 //   - agent: "ai-runner agent-server" with the agent CLI credentials only. It
 //     gets no language rule: the app decides what its agent writes.
 func buildJobPod(job *aiv1.AgentJob, spec aiv1.AgentProjectSpec) *corev1.Pod {
+	return buildJobPodWithBroker(job, spec, PodBroker{})
+}
+
+func buildJobPodWithBroker(job *aiv1.AgentJob, spec aiv1.AgentProjectSpec, broker PodBroker) *corev1.Pod {
 	return singleRunPod(singleRun{
+		project: spec.GitLab.Project,
 		meta:    metav1.ObjectMeta{Name: naming.JobPod(job.Name), Namespace: job.Namespace, Labels: jobLabels(job)},
 		command: []string{"ai-runner", "job"},
 		own: []corev1.EnvVar{
@@ -38,5 +43,5 @@ func buildJobPod(job *aiv1.AgentJob, spec aiv1.AgentProjectSpec) *corev1.Pod {
 			{Name: "AI_JOB_MCP_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: job.Spec.MCP.TokenSecretRef.DeepCopy()}},
 		},
 		timeout: job.Timeout(),
-	}, spec.Agents)
+	}, spec.Agents, broker)
 }

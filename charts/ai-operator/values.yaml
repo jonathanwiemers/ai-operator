@@ -474,6 +474,9 @@ oidcBroker:
   # 32-byte key material; metricsToken is a separate scraper bearer token.
   # clientSecret is optional for Mistral's public CLI registration.
   bootstrapSecretName: ""
+  # Optional broker URL override. Empty uses the in-cluster Service DNS name
+  # over HTTP; set an HTTPS URL when TLS termination is provided externally.
+  url: ""
   port: 8080
   state:
     size: 1Gi

@@ -120,13 +120,14 @@ func (jr *JobRun) call(ctx context.Context, job *aiv1.AgentJob) (aiv1.AgentJobSt
 
 	inv := Invocation{
 		SystemPrompt: jobSystemPrompt, Prompt: job.Spec.Prompt, Model: job.Spec.Model, MaxBudgetUSD: job.Spec.MaxCostUSD,
-		ReadOnly: true, NoPersistence: true, Role: "job", Kind: aiv1.CallKindJob,
+		ReadOnly: true, Role: "job", Kind: aiv1.CallKindJob,
 		MCP: &MCPServer{Name: job.Spec.MCP.Name, ConfigPath: path}, WebSearch: job.Spec.WebSearch,
 	}
 	if inv.WebSearch {
 		inv.SystemPrompt += jobWebSearchPrompt
 	}
 	engine := job.Status.Engine
+	inv = withNoPersistence(inv, engine)
 	cctx, ccancel := context.WithTimeout(ctx, job.Timeout())
 	defer ccancel()
 	start := jr.clock()

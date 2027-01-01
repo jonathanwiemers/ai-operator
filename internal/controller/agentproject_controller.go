@@ -52,7 +52,9 @@ type AgentProjectReconciler struct {
 	client.Client
 	Scheme    *runtime.Scheme
 	NewGitLab GitLabFactory
-	Now       func() time.Time
+	// Broker reports whether project Vibe opt-in has a usable installation.
+	Broker PodBroker
+	Now    func() time.Time
 	// DefaultOwners are mentioned for projects that set no notify.users.
 	DefaultOwners []string
 	// CrossRepoAllowed is the cluster's allow-list of companion projects
@@ -253,6 +255,7 @@ func (r *AgentProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	reportDeliveries(&project, spec, prevDelivery, liveDelivery, receiving, viaSet)
 	reportFallbacks(&project, spec)
 	reportExperiment(&project, spec)
+	reportVibe(&project, spec, r.Broker.enabled())
 	if err := r.Status().Patch(ctx, &project, client.MergeFrom(orig)); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -533,6 +536,25 @@ func reportExperiment(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec) {
 		Message: "the experiment is valid", ObservedGeneration: project.Generation}
 	if errs := spec.ExperimentErrors(); len(errs) > 0 {
 		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "InvalidExperiment", textutil.Truncate(strings.Join(errs, "; "), 1024)
+	}
+	meta.SetStatusCondition(&project.Status.Conditions, cond)
+}
+
+// reportVibe sets VibeValid when a project opts into Vibe. Projects without
+// any Vibe reference leave the condition absent, preserving existing status.
+func reportVibe(project *aiv1.AgentProject, spec aiv1.AgentProjectSpec, brokerEnabled bool) {
+	errs := spec.VibeErrors()
+	if spec.Agents.Vibe != nil && !brokerEnabled {
+		errs = append(errs, "agents.vibe requires oidcBroker.enabled")
+	}
+	if spec.Agents.Vibe == nil && len(errs) == 0 {
+		meta.RemoveStatusCondition(&project.Status.Conditions, aiv1.ConditionVibeValid)
+		return
+	}
+	cond := metav1.Condition{Type: aiv1.ConditionVibeValid, Status: metav1.ConditionTrue, Reason: "Valid",
+		Message: "Vibe is configured", ObservedGeneration: project.Generation}
+	if len(errs) > 0 {
+		cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "InvalidVibe", textutil.Truncate(strings.Join(errs, "; "), 1024)
 	}
 	meta.SetStatusCondition(&project.Status.Conditions, cond)
 }

@@ -36,10 +36,10 @@ What the agent container does **not** have:
 - **No look into the runner.** The containers do not share processes, so
   the model cannot read the runner's environment.
 
-The model credentials (an Anthropic API key, a Claude subscription login or
-a Cursor key) are the one secret in the agent container. Treat them as
-exposed to the model: use credentials that only work for the model
-provider, and set a spending limit there.
+The model credentials (an Anthropic API key, a Claude subscription login, a
+Cursor key, or a short-lived Mistral Vibe ID token) are exposed to the model.
+Use provider-scoped credentials and spending limits. Vibe's refresh token and
+broker keys never enter this container; see [Mistral Vibe with a subscription](../guides/mistral-vibe.md).
 
 Each run gets exactly one Claude credential: a `claude` run never sees
 `ANTHROPIC_API_KEY`, and a `claude-api` run never sees

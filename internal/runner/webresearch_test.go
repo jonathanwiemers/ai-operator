@@ -289,6 +289,14 @@ func TestPlanTurnWebResearchOnCursor(t *testing.T) {
 	}
 }
 
+func TestWebResearchOnVibeIsIgnored(t *testing.T) {
+	r := &Runner{Log: funcr.New(func(_, _ string) {}, funcr.Options{})}
+	inv := r.withWebResearch(aiv1.RoleSpec{Engine: aiv1.EngineVibe}, Invocation{WebResearch: &aiv1.WebResearch{}})
+	if inv.WebResearch != nil || inv.Agents != "" || slices.Contains(inv.AllowedTools, "WebSearch") {
+		t.Errorf("Vibe received claude-only web research: %+v", inv)
+	}
+}
+
 func TestPlanTurnWithoutWebResearchIsUnchanged(t *testing.T) {
 	e, _ := planWebEnv(t, aiv1.RoleSpec{Engine: aiv1.EngineClaude, Subagents: scout()}, nil)
 	inv := e.engine.calls[0]

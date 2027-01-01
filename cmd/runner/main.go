@@ -6,6 +6,7 @@
 //	ai-runner job                   one AgentJob (runner container: Kubernetes credentials and the token of the job's MCP server, no GitLab token)
 //	ai-runner plan                  an AgentPlan's chat turns (runner container: GitLab + Kubernetes credentials, read-only GitLab use)
 //	ai-runner init-workspace DIR…   create the PVC sub-paths (init container)
+//	ai-runner vibe-oidc-token   Vibe credential_command (agent container): print only the current OIDC ID token
 //	ai-runner read-gate [--min-lines N] [--subagents a,b]
 //	                                the read gate, a claude PreToolUse hook (agent container): hook JSON on stdin, deny JSON or nothing on stdout, always exit 0
 //	ai-runner step-gate --max-lines N [--state-dir DIR]
@@ -55,6 +56,14 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "step-gate" {
 		// Like the read gate: it runs after every Edit, Write and Bash call.
 		stepGate(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "vibe-oidc-token" {
+		// Vibe credential_command: stdout is the bearer token contract.
+		if err := runner.VibeOIDCToken(context.Background(), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "vibe-oidc-token:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	ctrl.SetLogger(newLogger())
@@ -160,6 +169,9 @@ func localAgent() *runner.LocalAgent {
 	}
 	if _, err := exec.LookPath("cursor-agent"); err == nil {
 		engines[aiv1.EngineCursor] = &runner.CursorCLI{Env: env}
+	}
+	if _, err := exec.LookPath("vibe"); err == nil {
+		engines[aiv1.EngineVibe] = &runner.VibeCLI{Env: env}
 	}
 	workspace := envOr("AI_WORKSPACE", "/workspace")
 	name, email := gitAuthor()

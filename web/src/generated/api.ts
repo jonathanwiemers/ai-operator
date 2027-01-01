@@ -544,7 +544,7 @@ export interface AgentsSpec {
    * agent CLIs used (claude, cursor-agent) and whatever toolchain the
    * project needs to build and test. Defaults to the operator's
    * --default-agent-image (the Helm chart sets it to the agent image of the
-   * same release).
+   * same release). The image must contain vibe for EngineVibe roles.
    * +optional
    */
   image?: string;
@@ -570,6 +570,13 @@ export interface AgentsSpec {
    *   CURSOR_API_KEY           cursor-agent (Cursor subscription)
    */
   credentialsSecretName: string;
+  /**
+   * Vibe opts this project into the one-shot Mistral Vibe engine. The
+   * installation must also enable the OIDC broker. Omit it to leave Vibe
+   * disabled; no broker credentials are stored in this block.
+   * +optional
+   */
+  vibe?: VibeSpec;
   /**
    * Resources of the agent container (agent CLIs, builds and tests).
    * +optional
@@ -809,8 +816,37 @@ export const CommandsFromMembers = "members";
 export const CommandsFromOwners = "owners";
 export type CommandsFrom = typeof CommandsFromMembers | typeof CommandsFromOwners;
 /**
+ * VibeSpec configures the opt-in one-shot Mistral Vibe engine. Broker
+ * connection and tenant settings are installation-level Helm values, not
+ * project credentials.
+ */
+export interface VibeSpec {
+  /**
+   * Models are the aliases available to Vibe roles. Alias is passed to
+   * vibe --model; Name is the Mistral model ID. When empty, Vibe's built-in
+   * Mistral models are used.
+   * +optional
+   */
+  models?: VibeModel[];
+}
+/**
+ * VibeModel maps a Vibe command alias to a Mistral model ID.
+ */
+export interface VibeModel {
+  /**
+   * Alias is the short name passed to vibe --model.
+   * +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9.-]*$`
+   */
+  alias: string;
+  /**
+   * Name is the Mistral model ID configured in Vibe's [[models]] entry.
+   * +kubebuilder:validation:MinLength=1
+   */
+  name: string;
+}
+/**
  * Engine is the coding agent CLI that runs a role.
- * +kubebuilder:validation:Enum=claude;claude-api;cursor
+ * +kubebuilder:validation:Enum=claude;claude-api;cursor;vibe
  */
 /**
  * EngineClaude runs the Claude Code CLI (`claude -p`) on the subscription
@@ -827,7 +863,12 @@ export const EngineClaudeAPI = "claude-api";
  * EngineCursor runs the Cursor CLI (`cursor-agent -p`).
  */
 export const EngineCursor = "cursor";
-export type Engine = typeof EngineClaude | typeof EngineClaudeAPI | typeof EngineCursor;
+/**
+ * EngineVibe runs the one-shot Mistral Vibe CLI (`vibe -p`) using the
+ * installation's OIDC broker and Mistral subscription.
+ */
+export const EngineVibe = "vibe";
+export type Engine = typeof EngineClaude | typeof EngineClaudeAPI | typeof EngineCursor | typeof EngineVibe;
 /**
  * RoleSpec configures a single agent role.
  */
@@ -841,17 +882,20 @@ export interface RoleSpec {
   engine?: Engine;
   /**
    * Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-   * cursor. For the claude engine it defaults to the alias opus (sonnet
-   * for reviews), which the Claude Code CLI resolves to the newest model
-   * of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-   * uses its own default.
+   * cursor, or a configured alias from agents.vibe.models for vibe. For the
+   * claude engine it defaults to the alias opus (sonnet for reviews), which
+   * the Claude Code CLI resolves to the newest model of the family; a full ID
+   * such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+   * when unset.
    * +optional
    */
   model?: string;
   /**
-   * Effort level (claude engine only). Defaults for a claude role that
-   * sets none: high for agents.spec and lessons.agent, medium for
-   * agents.implement, the profiles, agents.review and agents.pilot, low
+   * Effort level (claude and vibe engines). Claude accepts low, medium, high,
+   * xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+   * its thinking level. Defaults for a claude role that sets none: high for
+   * agents.spec and lessons.agent, medium for agents.implement, the profiles,
+   * agents.review and agents.pilot, low
    * for agents.describe.
    * A fallback gets no default; agents.implement.conflict gets none of
    * its own and follows the implementer's effort on the same engine.
@@ -861,14 +905,16 @@ export interface RoleSpec {
   effort?: string;
   /**
    * MaxBudgetUSD caps the spend of a single invocation of this role,
-   * as a decimal string, e.g. "5" or "2.50" (claude engine only).
+   * as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+   * Vibe passes it as --max-price).
    * +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)?$`
    * +optional
    */
   maxBudgetUSD?: string;
   /**
-   * AllowedTools overrides the tools the role may use (claude engine only;
-   * cursor reads its permissions from .cursor/cli.json).
+   * AllowedTools overrides the tools the role may use (claude and vibe
+   * engines; Vibe passes each entry as --enabled-tools; cursor reads its
+   * permissions from .cursor/cli.json).
    * +optional
    */
   allowedTools?: string[];

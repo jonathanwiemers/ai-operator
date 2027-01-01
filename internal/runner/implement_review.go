@@ -207,7 +207,7 @@ func (r *Runner) review(ctx context.Context, spec aiv1.ReviewSpec, issue *gitlab
 			prompt := buildReviewPrompt(issue, planDecisions, in, spec.MaxInlineDiff(kind)) + reviewerNote(kind, in) + ownersRules
 			inv := roleInvocation(spec.RoleSpec, reviewerSystemPrompt(kind), readOnlyTools, reviewSchema, true)
 			inv.Role, inv.Kind = string(kind), aiv1.CallKindReview
-			inv.NoPersistence = true
+			inv = withNoPersistence(inv, spec.RoleSpec.Engine)
 			var (
 				res    *Result
 				err    error

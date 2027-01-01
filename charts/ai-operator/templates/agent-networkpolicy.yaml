@@ -45,7 +45,7 @@ spec:
             cidr: {{ . }}
         {{- end }}
     {{- end }}
-    {{- if and $.Values.oidcBroker.enabled $.Values.oidcBroker.networkPolicy.enabled }}
+    {{- if $.Values.oidcBroker.enabled }}
     - to:
         - namespaceSelector:
             matchLabels:

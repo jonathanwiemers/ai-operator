@@ -44,6 +44,13 @@ func (o ModelOption) called(name string) bool {
 // and agents.implement use.
 func (s AgentProjectSpec) AllowedModels() []ModelOption {
 	out := slices.Clone(s.Agents.Models)
+	if s.Agents.Vibe != nil {
+		for _, model := range s.Agents.Vibe.Models {
+			// Vibe's --model value is the configured alias. VibeModel.Name
+			// is used only when the agent writes config.toml.
+			out = append(out, ModelOption{Engine: EngineVibe, Model: model.Alias, Alias: model.Alias})
+		}
+	}
 	add := func(r RoleSpec) {
 		if r.Engine == "" || r.Model == "" {
 			return

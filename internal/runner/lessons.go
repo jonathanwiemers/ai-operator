@@ -44,7 +44,8 @@ func (r *Runner) runLessons(ctx context.Context, gl gitlab.API, task *aiv1.Agent
 	role := spec.Lessons.Agent
 	prompt := buildLessonsPrompt(req, guide, spec.Agents)
 	inv := roleInvocation(role, lessonsSystemPrompt, readOnlyTools, lessonsSchema, true)
-	inv.Role, inv.Kind, inv.NoPersistence = "lessons", aiv1.CallKindLessons, true
+	inv.Role, inv.Kind = "lessons", aiv1.CallKindLessons
+	inv = withNoPersistence(inv, role.Engine)
 	setting := "lessons.agent.maxBudgetUSD"
 	if own := aiv1.CostOf(role.MaxBudgetUSD); own <= 0 || own > aiv1.CostOf(spec.Lessons.MaxUSD) {
 		inv.MaxBudgetUSD, setting = spec.Lessons.MaxUSD, "lessons.maxUSD"

@@ -51,6 +51,7 @@ The pod and the settings that apply to every role:
 | `image` | The agent image, see [Agent image](agent-image.md). | the agent image of the installed release |
 | `imagePullPolicy` | Pull policy of the agent image. | `IfNotPresent` |
 | `credentialsSecretName` | A Secret whose keys become environment variables of the agents, e.g. `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CURSOR_API_KEY` (see [Secrets](../getting-started/install.md#create-the-secrets)). Required. | – |
+| `vibe` | Opt in the one-shot Mistral Vibe engine. `vibe.models` maps command aliases to Mistral model IDs; see [Mistral Vibe with a subscription](../guides/mistral-vibe.md). Requires the installation's `oidcBroker.enabled`. | omitted: Vibe disabled |
 | `serviceAccountName` | Service account of the agent pods. | `ai-operator-agent` |
 | `resources` | Resources of the agent container, where the CLIs, builds and tests run. Size the memory for your build and tests plus about 1Gi for the CLI. Requests as high as the limits avoid kills when the node runs short. | – |
 | `maxMemory` | Cap for raising the memory limit after an out-of-memory kill: each kill raises the task's limit by half and starts the run again, at most 3 times per run. Set it to the limit to turn raising off. Without a memory limit nothing is raised. | twice `resources.limits.memory` |
@@ -95,15 +96,20 @@ spec:
 
 The Desk and the Costs page show the model that ran, for example `claude-opus-5-6`. The AgentTask status keeps the configured alias of each call in `requestedModel`.
 
+## Mistral Vibe models
+
+Set `agents.vibe.models` to make aliases available to Vibe roles and `/agent use`.
+The alias is passed to `vibe --model`; see [Mistral Vibe with a subscription](../guides/mistral-vibe.md) for model IDs and security.
+
 ## Roles
 
 Every role and profile has these fields:
 
 | Field | Engines | Meaning | Default |
 |-------|---------|---------|---------|
-| `engine` | – | `claude`, `claude-api` or `cursor`. | `claude` |
-| `model` | both | e.g. `opus`, or `auto` on cursor. | see above; cursor picks its own |
-| `effort` | claude | `low`, `medium`, `high`, `xhigh` or `max`. | the role's, see above; a cursor role gets none; the conflict role follows the implementer |
+| `engine` | – | `claude`, `claude-api`, `cursor` or `vibe`. | `claude` |
+| `model` | all | e.g. `opus`, `auto` on cursor, or a configured Vibe alias. | see above; cursor and Vibe pick their own when unset |
+| `effort` | claude, vibe | Both: `low`, `medium`, `high`, `xhigh` or `max`. | the role's, see above; other engines get none; the conflict role follows the implementer |
 | `maxBudgetUSD` | claude | Spend cap per call, e.g. `"5"`. | – |
 | `allowedTools` | claude | Replaces the role's tool list. | the role's |
 | `instructions` | both | Added to the role's prompt: house rules, test commands. | – |

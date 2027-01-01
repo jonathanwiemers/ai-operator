@@ -113,6 +113,11 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	setupLog := ctrl.Log.WithName("setup")
 	setupLog.Info("ai-operator starting", "version", version, "selfProject", selfProject)
+	podBroker, brokerErr := podBrokerFromEnv()
+	if brokerErr != nil {
+		setupLog.Error(brokerErr, "invalid OIDC broker configuration")
+		os.Exit(1)
+	}
 	if err := planCfg.Validate(); err != nil {
 		setupLog.Error(err, "invalid plan configuration (--plan-idle-timeout, --plan-retention, --plan-max-budget-usd)")
 		os.Exit(1)
@@ -209,6 +214,7 @@ func main() {
 		NewGitLab: func(baseURL, token string) gitlab.API {
 			return gitlab.New(baseURL, token)
 		},
+		Broker:                 podBroker,
 		DefaultOwners:          notify.Usernames(strings.Split(defaultOwners, ",")),
 		CrossRepoAllowed:       projectList(crossRepoAllowed),
 		CrossRepoNever:         projectList(crossRepoNever),
@@ -306,6 +312,7 @@ func main() {
 		CrossRepoNever:       projectList(crossRepoNever),
 		CrossRepoPathLimits:  pathLimits,
 		PilotRead:            pilotRead,
+		Broker:               podBroker,
 		Logs:                 podLogs,
 		NodeFit:              nodeFit,
 	}).SetupWithManager(mgr); err != nil {
@@ -323,6 +330,7 @@ func main() {
 			DefaultAgentLogLevel: aiv1.LogLevel(agentLogLevel),
 			HistoryRetention:     historyRetention,
 			Pricing:              prices,
+			Broker:               podBroker,
 		}
 		if researchSetup != nil { // a nil *Database in DB would not be a nil interface
 			agentJobs.DB = researchSetup
@@ -364,6 +372,7 @@ func main() {
 			AgentMaxUsagePercent: int32(agentMaxUsagePercent), // #nosec G115 -- checked to be 1 to 100 at start
 			HistoryRetention:     historyRetention,
 			Pricing:              prices,
+			Broker:               podBroker,
 		}).SetupWithManager(mgr); err != nil {
 			setupLog.Error(err, "unable to create controller", "controller", "AgentResearch")
 			os.Exit(1)
@@ -378,6 +387,7 @@ func main() {
 			DefaultAgentImage:    defaultAgentImage,
 			DefaultAgentLogLevel: aiv1.LogLevel(agentLogLevel),
 			AgentLanguage:        agentLanguage,
+			Broker:               podBroker,
 		}
 		if err := plans.SetupWithManager(mgr); err != nil {
 			setupLog.Error(err, "unable to create controller", "controller", "AgentPlan")

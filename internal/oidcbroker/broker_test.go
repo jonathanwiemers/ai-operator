@@ -559,6 +559,36 @@ func TestBrokerRejectTokenForcesFreshIDToken(t *testing.T) {
 	}
 }
 
+func TestBrokerRejectTokenHashOnlyRotatesMatchingToken(t *testing.T) {
+	provider := newFakeProvider(t)
+	broker, err := New(testConfig(provider, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := broker.Token(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mismatch, err := broker.RejectTokenHash(context.Background(), strings.Repeat("0", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mismatch.Token != first.Token || provider.callCount() != 1 {
+		t.Fatalf("mismatched digest rotated the token: calls = %d", provider.callCount())
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(first.Token)))
+	second, err := broker.RejectTokenHash(context.Background(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Token == first.Token || provider.callCount() != 2 {
+		t.Fatalf("matching digest did not replace the token: calls = %d", provider.callCount())
+	}
+	if _, err := broker.RejectTokenHash(context.Background(), "not-a-digest"); err == nil {
+		t.Fatal("invalid digest was accepted")
+	}
+}
+
 type testRoundTripper struct {
 	base http.RoundTripper
 }
@@ -751,6 +781,52 @@ func TestHandlerAuthenticatesScopesAndRejectsTokens(t *testing.T) {
 	credentials.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
 	if response := request(http.MethodGet, "/token?project=project-a", credential.Token, nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("expired credential status = %d, want 401", response.Code)
+	}
+}
+
+func TestHandlerRejectsTokenBySHA256(t *testing.T) {
+	provider := newFakeProvider(t)
+	cfg := testConfig(provider, t.TempDir())
+	broker, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credentials, err := NewCredentials(cfg.CredentialKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, err := credentials.Issue("project-a", "agents", "pod-a", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := broker.Token(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(broker, credentials)
+	body := fmt.Sprintf(`{"project":"project-a","tokenSha256":%q}`, fmt.Sprintf("%x", sha256.Sum256([]byte(current.Token))))
+	req := httptest.NewRequest(http.MethodPost, "/token/reject", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+credential.Token)
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("hash rejection status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var replacement Token
+	if err := json.Unmarshal(responseBody(t, response), &replacement); err != nil {
+		t.Fatal(err)
+	}
+	if replacement.Token == current.Token || provider.callCount() != 2 {
+		t.Fatalf("hash rejection did not replace the token: calls = %d", provider.callCount())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/token/reject", strings.NewReader(`{"project":"project-a","tokenSha256":"bad"}`))
+	req.Header.Set("Authorization", "Bearer "+credential.Token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid hash status = %d, want 400", response.Code)
 	}
 }
 

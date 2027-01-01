@@ -101,6 +101,7 @@ spec:
                           - claude
                           - claude-api
                           - cursor
+                          - vibe
                           type: string
                         resetDay:
                           default: 1
@@ -131,8 +132,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -153,9 +155,11 @@ spec:
                         type: boolean
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -175,6 +179,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       fallback:
                         description: |-
@@ -198,6 +203,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -215,16 +221,18 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -472,7 +480,7 @@ spec:
                       agent CLIs used (claude, cursor-agent) and whatever toolchain the
                       project needs to build and test. Defaults to the operator's
                       --default-agent-image (the Helm chart sets it to the agent image of the
-                      same release).
+                      same release). The image must contain vibe for EngineVibe roles.
                     type: string
                   imagePullPolicy:
                     default: IfNotPresent
@@ -487,8 +495,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -513,8 +522,9 @@ spec:
                         properties:
                           allowedTools:
                             description: |-
-                              AllowedTools overrides the tools the role may use (claude engine only;
-                              cursor reads its permissions from .cursor/cli.json).
+                              AllowedTools overrides the tools the role may use (claude and vibe
+                              engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                              permissions from .cursor/cli.json).
                             items:
                               type: string
                             type: array
@@ -530,9 +540,11 @@ spec:
                             type: integer
                           effort:
                             description: |-
-                              Effort level (claude engine only). Defaults for a claude role that
-                              sets none: high for agents.spec and lessons.agent, medium for
-                              agents.implement, the profiles, agents.review and agents.pilot, low
+                              Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                              xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                              its thinking level. Defaults for a claude role that sets none: high for
+                              agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                              agents.review and agents.pilot, low
                               for agents.describe.
                               A fallback gets no default; agents.implement.conflict gets none of
                               its own and follows the implementer's effort on the same engine.
@@ -552,6 +564,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           fallback:
                             description: |-
@@ -575,6 +588,7 @@ spec:
                                 - claude
                                 - claude-api
                                 - cursor
+                                - vibe
                                 type: string
                               model:
                                 description: Model passed to the fallback engine,
@@ -601,16 +615,18 @@ spec:
                           maxBudgetUSD:
                             description: |-
                               MaxBudgetUSD caps the spend of a single invocation of this role,
-                              as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                              as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                              Vibe passes it as --max-price).
                             pattern: ^[0-9]+(\.[0-9]+)?$
                             type: string
                           model:
                             description: |-
                               Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                              cursor. For the claude engine it defaults to the alias opus (sonnet
-                              for reviews), which the Claude Code CLI resolves to the newest model
-                              of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                              uses its own default.
+                              cursor, or a configured alias from agents.vibe.models for vibe. For the
+                              claude engine it defaults to the alias opus (sonnet for reviews), which
+                              the Claude Code CLI resolves to the newest model of the family; a full ID
+                              such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                              when unset.
                             type: string
                           readGate:
                             description: |-
@@ -684,9 +700,11 @@ spec:
                         type: object
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -706,6 +724,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       experiment:
                         description: |-
@@ -796,6 +815,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -813,7 +833,8 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       maxStepLines:
@@ -829,10 +850,11 @@ spec:
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -994,6 +1016,7 @@ spec:
                           - claude
                           - claude-api
                           - cursor
+                          - vibe
                           type: string
                         model:
                           description: Model passed to the engine, e.g. opus, claude-opus-5-6
@@ -1018,8 +1041,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -1035,9 +1059,11 @@ spec:
                         type: integer
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -1057,6 +1083,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       fallback:
                         description: |-
@@ -1080,6 +1107,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -1097,16 +1125,18 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -1189,8 +1219,9 @@ spec:
                       properties:
                         allowedTools:
                           description: |-
-                            AllowedTools overrides the tools the role may use (claude engine only;
-                            cursor reads its permissions from .cursor/cli.json).
+                            AllowedTools overrides the tools the role may use (claude and vibe
+                            engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                            permissions from .cursor/cli.json).
                           items:
                             type: string
                           type: array
@@ -1210,9 +1241,11 @@ spec:
                           type: string
                         effort:
                           description: |-
-                            Effort level (claude engine only). Defaults for a claude role that
-                            sets none: high for agents.spec and lessons.agent, medium for
-                            agents.implement, the profiles, agents.review and agents.pilot, low
+                            Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                            xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                            its thinking level. Defaults for a claude role that sets none: high for
+                            agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                            agents.review and agents.pilot, low
                             for agents.describe.
                             A fallback gets no default; agents.implement.conflict gets none of
                             its own and follows the implementer's effort on the same engine.
@@ -1232,6 +1265,7 @@ spec:
                           - claude
                           - claude-api
                           - cursor
+                          - vibe
                           type: string
                         fallback:
                           description: |-
@@ -1255,6 +1289,7 @@ spec:
                               - claude
                               - claude-api
                               - cursor
+                              - vibe
                               type: string
                             model:
                               description: Model passed to the fallback engine, or
@@ -1272,7 +1307,8 @@ spec:
                         maxBudgetUSD:
                           description: |-
                             MaxBudgetUSD caps the spend of a single invocation of this role,
-                            as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                            as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                            Vibe passes it as --max-price).
                           pattern: ^[0-9]+(\.[0-9]+)?$
                           type: string
                         maxStepLines:
@@ -1285,10 +1321,11 @@ spec:
                         model:
                           description: |-
                             Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                            cursor. For the claude engine it defaults to the alias opus (sonnet
-                            for reviews), which the Claude Code CLI resolves to the newest model
-                            of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                            uses its own default.
+                            cursor, or a configured alias from agents.vibe.models for vibe. For the
+                            claude engine it defaults to the alias opus (sonnet for reviews), which
+                            the Claude Code CLI resolves to the newest model of the family; a full ID
+                            such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                            when unset.
                           type: string
                         name:
                           description: Name used in the profile label.
@@ -1437,8 +1474,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -1454,9 +1492,11 @@ spec:
                         type: integer
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -1476,6 +1516,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       fallback:
                         description: |-
@@ -1499,6 +1540,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -1516,7 +1558,8 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       maxIterations:
@@ -1530,10 +1573,11 @@ spec:
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -1736,8 +1780,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -1753,9 +1798,11 @@ spec:
                         type: integer
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -1775,6 +1822,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       fallback:
                         description: |-
@@ -1798,6 +1846,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -1815,16 +1864,18 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -1954,6 +2005,37 @@ spec:
                           type: string
                       type: object
                     type: array
+                  vibe:
+                    description: |-
+                      Vibe opts this project into the one-shot Mistral Vibe engine. The
+                      installation must also enable the OIDC broker. Omit it to leave Vibe
+                      disabled; no broker credentials are stored in this block.
+                    properties:
+                      models:
+                        description: |-
+                          Models are the aliases available to Vibe roles. Alias is passed to
+                          vibe --model; Name is the Mistral model ID. When empty, Vibe's built-in
+                          Mistral models are used.
+                        items:
+                          description: VibeModel maps a Vibe command alias to a Mistral
+                            model ID.
+                          properties:
+                            alias:
+                              description: Alias is the short name passed to vibe
+                                --model.
+                              pattern: ^[a-z0-9][a-z0-9.-]*$
+                              type: string
+                            name:
+                              description: Name is the Mistral model ID configured
+                                in Vibe's [[models]] entry.
+                              minLength: 1
+                              type: string
+                          required:
+                          - alias
+                          - name
+                          type: object
+                        type: array
+                    type: object
                   workspaceSize:
                     anyOf:
                     - type: integer
@@ -2197,8 +2279,9 @@ spec:
                     properties:
                       allowedTools:
                         description: |-
-                          AllowedTools overrides the tools the role may use (claude engine only;
-                          cursor reads its permissions from .cursor/cli.json).
+                          AllowedTools overrides the tools the role may use (claude and vibe
+                          engines; Vibe passes each entry as --enabled-tools; cursor reads its
+                          permissions from .cursor/cli.json).
                         items:
                           type: string
                         type: array
@@ -2214,9 +2297,11 @@ spec:
                         type: integer
                       effort:
                         description: |-
-                          Effort level (claude engine only). Defaults for a claude role that
-                          sets none: high for agents.spec and lessons.agent, medium for
-                          agents.implement, the profiles, agents.review and agents.pilot, low
+                          Effort level (claude and vibe engines). Claude accepts low, medium, high,
+                          xhigh and max; Vibe accepts the same levels (plus off) and maps them to
+                          its thinking level. Defaults for a claude role that sets none: high for
+                          agents.spec and lessons.agent, medium for agents.implement, the profiles,
+                          agents.review and agents.pilot, low
                           for agents.describe.
                           A fallback gets no default; agents.implement.conflict gets none of
                           its own and follows the implementer's effort on the same engine.
@@ -2236,6 +2321,7 @@ spec:
                         - claude
                         - claude-api
                         - cursor
+                        - vibe
                         type: string
                       fallback:
                         description: |-
@@ -2259,6 +2345,7 @@ spec:
                             - claude
                             - claude-api
                             - cursor
+                            - vibe
                             type: string
                           model:
                             description: Model passed to the fallback engine, or its
@@ -2276,16 +2363,18 @@ spec:
                       maxBudgetUSD:
                         description: |-
                           MaxBudgetUSD caps the spend of a single invocation of this role,
-                          as a decimal string, e.g. "5" or "2.50" (claude engine only).
+                          as a decimal string, e.g. "5" or "2.50" (claude and vibe engines;
+                          Vibe passes it as --max-price).
                         pattern: ^[0-9]+(\.[0-9]+)?$
                         type: string
                       model:
                         description: |-
                           Model passed to the engine, e.g. opus or sonnet for claude, "auto" for
-                          cursor. For the claude engine it defaults to the alias opus (sonnet
-                          for reviews), which the Claude Code CLI resolves to the newest model
-                          of the family; a full ID such as claude-opus-5-6 pins a model. Cursor
-                          uses its own default.
+                          cursor, or a configured alias from agents.vibe.models for vibe. For the
+                          claude engine it defaults to the alias opus (sonnet for reviews), which
+                          the Claude Code CLI resolves to the newest model of the family; a full ID
+                          such as claude-opus-5-6 pins a model. Cursor and Vibe use their own default
+                          when unset.
                         type: string
                       readGate:
                         description: |-
@@ -2721,6 +2810,7 @@ spec:
                               - claude
                               - claude-api
                               - cursor
+                              - vibe
                               type: string
                             model:
                               description: Model passed to the engine, or its alias,
@@ -2755,6 +2845,7 @@ spec:
                               - claude
                               - claude-api
                               - cursor
+                              - vibe
                               type: string
                             model:
                               description: Model passed to the engine, or its alias,
@@ -3470,6 +3561,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     observedAt:
                       description: ObservedAt is when the spend was read.
@@ -3511,6 +3603,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     observedAt:
                       description: ObservedAt is when the engine reported it.
@@ -4001,6 +4094,7 @@ spec:
                     - claude
                     - claude-api
                     - cursor
+                    - vibe
                     type: string
                   percent:
                     description: Percent of the window that is used.
@@ -4050,6 +4144,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     message:
                       description: Message reported by the engine.

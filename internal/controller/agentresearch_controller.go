@@ -96,6 +96,8 @@ type AgentResearchReconciler struct {
 	// AgentLanguage is the operator's --agent-language, set as AI_AGENT_LANGUAGE
 	// in the agent container; empty sets nothing (no language rule).
 	AgentLanguage string
+	// Broker issues agent-only OIDC pod credentials when enabled.
+	Broker PodBroker
 	// Candidates are the agents of runs without spec.agent, per depth, for
 	// projects that do not set spec.research.candidates.
 	Candidates aiv1.ResearchCandidates
@@ -240,7 +242,10 @@ func (r *AgentResearchReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if err := r.patchStatus(ctx, &res, orig); err != nil {
 		return ctrl.Result{}, err
 	}
-	pod := buildResearchPod(&res, plan.spec, st.Run.ID, r.DBConn, r.AgentLanguage)
+	pod := buildResearchPodWithBroker(&res, plan.spec, st.Run.ID, r.DBConn, r.AgentLanguage, r.Broker)
+	if err := brokerPodError(pod); err != nil {
+		return result, err
+	}
 	if err := controllerutil.SetControllerReference(&res, pod, r.Scheme); err != nil {
 		return ctrl.Result{}, err
 	}

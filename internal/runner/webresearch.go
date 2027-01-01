@@ -57,6 +57,7 @@ func (r *Runner) withWebResearch(role aiv1.RoleSpec, inv Invocation) Invocation 
 		return inv
 	}
 	if !role.Engine.ClaudeCLI() {
+		inv.WebResearch = nil
 		if r.run.warnOnce("webresearch/" + inv.Role + "/" + string(role.Engine)) {
 			r.log().Info(fmt.Sprintf("web research is claude only; ignored for role %s on %s", inv.Role, role.Engine))
 		}

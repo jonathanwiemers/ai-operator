@@ -2,6 +2,7 @@ package oidcbroker
 
 import (
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -71,13 +72,22 @@ func NewHandler(broker *Broker, credentials *Credentials) http.Handler {
 			return
 		}
 		var request struct {
-			Project string `json:"project"`
-			Token   string `json:"token"`
+			Project     string `json:"project"`
+			Token       string `json:"token"`
+			TokenSHA256 string `json:"tokenSha256"`
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Project == "" || request.Token == "" {
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Project == "" ||
+			(request.Token == "") == (request.TokenSHA256 == "") {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
+		}
+		if request.TokenSHA256 != "" {
+			decoded, err := hex.DecodeString(request.TokenSHA256)
+			if err != nil || len(decoded) != 32 {
+				http.Error(w, "invalid request", http.StatusBadRequest)
+				return
+			}
 		}
 		if request.Project != grant.Project {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -89,7 +99,13 @@ func NewHandler(broker *Broker, credentials *Credentials) http.Handler {
 			return
 		}
 		broker.recordTokenRequest()
-		tok, err := broker.RejectToken(r.Context(), request.Token)
+		var tok Token
+		var err error
+		if request.TokenSHA256 != "" {
+			tok, err = broker.RejectTokenHash(r.Context(), request.TokenSHA256)
+		} else {
+			tok, err = broker.RejectToken(r.Context(), request.Token)
+		}
 		if err != nil {
 			http.Error(w, "token unavailable", http.StatusServiceUnavailable)
 			return

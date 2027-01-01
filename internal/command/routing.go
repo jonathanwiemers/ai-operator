@@ -84,7 +84,7 @@ const (
 
 func knownEngine(s string) bool {
 	e := aiv1.Engine(strings.ToLower(s))
-	return e.ClaudeCLI() || e == aiv1.EngineCursor
+	return e.ClaudeCLI() || e == aiv1.EngineCursor || e == aiv1.EngineVibe
 }
 
 // IsRoutingOnly reports whether a comment is nothing but a routing command.

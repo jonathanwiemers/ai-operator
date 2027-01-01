@@ -43,6 +43,10 @@ func buildPlanClaim(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec) *corev1.Pe
 // the runner gets the cluster's companion lists for the plan chat.
 // The runner picks the engine and model of the project's spec role.
 func buildPlanPod(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, cfg PlanConfig, language string, id gitIdentity) *corev1.Pod {
+	return buildPlanPodWithBroker(plan, spec, cfg, language, id, PodBroker{})
+}
+
+func buildPlanPodWithBroker(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, cfg PlanConfig, language string, id gitIdentity, broker PodBroker) *corev1.Pod {
 	own := []corev1.EnvVar{
 		{Name: "AI_PLAN_NAME", Value: plan.Name},
 		namespaceEnv("AI_PLAN_NAMESPACE"),
@@ -50,5 +54,5 @@ func buildPlanPod(plan *aiv1.AgentPlan, spec aiv1.AgentProjectSpec, cfg PlanConf
 	}
 	meta := planMeta(plan, plan.Name)
 	meta.Annotations = map[string]string{}
-	return workspacePod(meta, spec, "", language, id, []string{"ai-runner", "plan"}, own, cfg.crossRepoLists().env(), *spec.Agents.Resources.DeepCopy())
+	return workspacePod(meta, spec, "", language, id, []string{"ai-runner", "plan"}, own, cfg.crossRepoLists().env(), *spec.Agents.Resources.DeepCopy(), broker)
 }

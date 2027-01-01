@@ -367,6 +367,9 @@ func (s AgentProjectSpec) ResolveResearchAgent(a ResearchAgent) (ResearchAgent, 
 	if !ok {
 		return ResearchAgent{}, fmt.Errorf("the agent %s/%s is not an allowed model", a.Engine, a.Model)
 	}
+	if o.Engine == EngineVibe {
+		return ResearchAgent{}, fmt.Errorf("the vibe engine is not supported for research runs")
+	}
 	if a.Effort != "" {
 		if !ValidEffort(a.Effort) {
 			return ResearchAgent{}, fmt.Errorf("the effort %q is no effort level (%s)", a.Effort, strings.Join(Efforts, ", "))

@@ -130,6 +130,45 @@ func TestCursorLimitedReviewContinuesOnClaude(t *testing.T) {
 	}
 }
 
+func TestClaudeReviewFallbackToVibeClearsClaudeOnlyFields(t *testing.T) {
+	rec := &recordedEngine{next: &scriptedEngine{}}
+	e := newLimitEnv(t, rec)
+	var project aiv1.AgentProject
+	ctx := context.Background()
+	if err := e.k8s.Get(ctx, types.NamespacedName{Namespace: "agents", Name: "shop"}, &project); err != nil {
+		t.Fatal(err)
+	}
+	chars := int32(5000)
+	project.Spec.Agents.Vibe = &aiv1.VibeSpec{Models: []aiv1.VibeModel{{Alias: "large", Name: "mistral-large-4-0"}}}
+	project.Spec.Agents.Implement.Engine = aiv1.EngineClaude
+	project.Spec.Agents.Implement.Model = "opus"
+	project.Spec.Agents.Implement.Fallback = &aiv1.RoleFallback{Engine: aiv1.EngineVibe, Model: "large"}
+	project.Spec.Agents.Review.Engine = aiv1.EngineClaude
+	project.Spec.Agents.Review.Model = "opus"
+	project.Spec.Agents.Review.BashMaxOutputChars = &chars
+	project.Spec.Agents.Review.Fallback = &aiv1.RoleFallback{Engine: aiv1.EngineVibe, Model: "large"}
+	if err := e.k8s.Update(ctx, &project); err != nil {
+		t.Fatal(err)
+	}
+	project.Status.UsageLimits = []aiv1.UsageLimit{{Engine: aiv1.EngineClaude, Until: metav1.NewTime(e.now.Add(time.Hour)), Message: "monthly"}}
+	if err := e.k8s.Status().Update(ctx, &project); err != nil {
+		t.Fatal(err)
+	}
+	if !e.step() {
+		t.Fatal("the Claude-to-Vibe fallback run must not be deferred")
+	}
+	for _, reviewer := range []string{"bugbot", "security"} {
+		calls := callsOf(rec, reviewer, func(inv Invocation) Invocation { return inv })
+		if len(calls) == 0 {
+			t.Fatalf("%s did not run on the fallback", reviewer)
+		}
+		last := calls[len(calls)-1]
+		if last.Model != "large" || last.NoPersistence || last.BashMaxOutputChars != 0 {
+			t.Errorf("%s fallback invocation = %+v", reviewer, last)
+		}
+	}
+}
+
 func TestFastProfileImplementsOnClaudeWhileCursorIsLimited(t *testing.T) {
 	e, _, rec := cursorLimitedEnv(t, func(a *aiv1.AgentsSpec) {
 		a.Profiles = []aiv1.AgentProfile{{Name: "fast", Engine: aiv1.EngineCursor, Model: "auto", Fallback: sonnetFallback()}}

@@ -8,8 +8,10 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -206,6 +208,31 @@ func (b *Broker) RejectToken(ctx context.Context, rejected string) (Token, error
 		return Token{}, fmt.Errorf("oidc broker: rejected token is required")
 	}
 	return b.token(ctx, rejected)
+}
+
+// RejectTokenHash rejects the current ID token when its SHA-256 digest matches
+// the supplied hexadecimal digest. A mismatch returns the current token without
+// contacting the provider, which lets a helper avoid storing or sending the raw
+// token merely to discover whether it was already replaced.
+func (b *Broker) RejectTokenHash(ctx context.Context, digest string) (Token, error) {
+	decoded, err := hex.DecodeString(digest)
+	if err != nil || len(decoded) != sha256.Size {
+		return Token{}, fmt.Errorf("oidc broker: tokenSha256 must be a 64-character hexadecimal SHA-256 digest")
+	}
+	b.mu.Lock()
+	tok, ok, err := b.currentLocked()
+	b.mu.Unlock()
+	if err != nil {
+		return Token{}, err
+	}
+	if !ok {
+		return b.Token(ctx)
+	}
+	current := sha256.Sum256([]byte(tok.Token))
+	if subtle.ConstantTimeCompare(current[:], decoded) != 1 {
+		return tok, nil
+	}
+	return b.RejectToken(ctx, tok.Token)
 }
 
 func (b *Broker) token(ctx context.Context, rejected string) (Token, error) {

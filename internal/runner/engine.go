@@ -46,7 +46,18 @@ type Invocation struct {
 	// runs: for claude it is part of the cached prompt prefix.
 	SystemPrompt string
 	Model        string
-	// Effort and MaxBudgetUSD are claude only.
+	// Vibe-only one-shot controls. Empty values use Vibe's defaults.
+	SessionID        string
+	Output           string
+	ApprovalPolicy   string
+	MaxTokens        int
+	MaxTurns         int
+	TimeLimitSeconds int
+	// VibeModels is the project's non-secret alias-to-model mapping. It is
+	// sent over the existing agent socket, not through environment variables.
+	VibeModels []aiv1.VibeModel `json:"vibeModels,omitempty"`
+	// Effort maps to Vibe thinking and Claude effort; MaxBudgetUSD maps to
+	// Vibe's price limit and Claude's budget.
 	Effort       string
 	MaxBudgetUSD string
 	// AllowedTools / DisallowedTools are claude only.
@@ -1188,17 +1199,33 @@ func (r *Result) Decode(v any) error {
 	return json.Unmarshal([]byte(text[start:end+1]), v)
 }
 
+// vibeOIDCEnvAllowlist is the only AI_* environment passed to agent CLIs.
+// It contains non-secret helper settings; the signing key, refresh token,
+// encryption key and metrics token remain runner/broker-only.
+var vibeOIDCEnvAllowlist = map[string]bool{
+	"AI_OIDC_BROKER_URL":      true,
+	"AI_OIDC_PROJECT":         true,
+	"AI_OIDC_POD_CREDENTIAL":  true,
+	"AI_OIDC_ORGANIZATION_ID": true,
+	"AI_OIDC_WORKSPACE_ID":    true,
+	"AI_OIDC_HELPER_STATE":    true,
+}
+
 // scrubEnv removes credentials that only the runner needs (the GitLab tokens
 // GITLAB_TOKEN and GITLAB_COMPANION_TOKEN, Kubernetes service discovery)
 // from the environment of the agent CLIs and the workspace's git.
 // Engine credentials (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY,
 // CURSOR_API_KEY) stay, the CLIs need them; ClaudeCLI then keeps only its
-// engine's Claude credential (ClaudeCLI.env).
+// engine's Claude credential (ClaudeCLI.env). The Vibe helper receives only
+// its explicit, non-secret OIDC settings.
 func scrubEnv(env []string) []string {
 	var out []string
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "GITLAB_") && strings.HasSuffix(k, "TOKEN") || strings.HasPrefix(k, "AI_") || strings.HasPrefix(k, "KUBERNETES_") {
+		if strings.HasPrefix(k, "GITLAB_") && strings.HasSuffix(k, "TOKEN") || strings.HasPrefix(k, "KUBERNETES_") {
+			continue
+		}
+		if strings.HasPrefix(k, "AI_") && !vibeOIDCEnvAllowlist[k] {
 			continue
 		}
 		out = append(out, kv)

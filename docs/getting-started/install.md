@@ -17,9 +17,10 @@ web UI where you steer the agents.
 - **A bot user with a token.** The operator works in GitLab as this user:
   it comments, sets labels, pushes branches and opens merge requests. A
   project access token gives you both, see below.
-- **A Claude or Cursor subscription** for the agents: a Claude Pro or Max
-  plan, a Claude API key, or a Cursor plan. The agents run the Claude Code or
-  Cursor CLI with it.
+- **A coding-agent subscription.** A Claude Pro or Max plan, a Claude API key,
+  a Cursor plan, or a Mistral account subscription for [Vibe](../guides/mistral-vibe.md).
+  The agents run the corresponding CLI with it; Vibe uses the optional central
+  OIDC broker instead of an agent-container API key.
 
 ## Set up GitLab
 
@@ -180,6 +181,12 @@ A few things to know:
 - Keep tasks out of Git. The operator creates and deletes them.
 - Change AgentProject settings in Git. Flux reverts edits you make with
   `kubectl`.
+
+## Optional: Mistral Vibe
+
+Enable `oidcBroker` and opt projects into `spec.agents.vibe` for a Mistral
+subscription. See [Mistral Vibe with a subscription](../guides/mistral-vibe.md)
+for setup and recovery. The broker is off by default.
 
 ## Create the Secrets
 

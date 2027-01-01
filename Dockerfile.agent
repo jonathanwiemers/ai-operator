@@ -34,6 +34,22 @@ RUN if [ "$INSTALL_CURSOR" = "true" ]; then \
       && chmod -R a+rX $CURSOR_HOME; \
     fi
 ENV PATH="/opt/cursor/.local/bin:${PATH}"
+# Mistral Vibe CLI for the one-shot engine. Pin the package and uv installer;
+# the Python and tool directories stay readable by uid 1000 at runtime.
+ARG INSTALL_VIBE=true
+ARG VIBE_VERSION=3.2.10
+ARG UV_VERSION=0.11.26
+ARG UV_INSTALLER_SHA256=92fa9085d24c214bb4445cc1da8c15ca9cca8cffb34726240fa08c5302e94ccc
+RUN if [ "$INSTALL_VIBE" = "true" ]; then \
+      curl -fsSL "https://astral.sh/uv/${UV_VERSION}/install.sh" -o /tmp/uv-install.sh && \
+      printf '%s  %s\n' "$UV_INSTALLER_SHA256" /tmp/uv-install.sh | sha256sum -c - && \
+      XDG_BIN_HOME=/usr/local/bin sh /tmp/uv-install.sh --no-modify-path -q && \
+      export UV_SYSTEM_CERTS=true UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_TOOL_DIR=/opt/vibe UV_TOOL_BIN_DIR=/usr/local/bin && \
+      uv python install cpython-3.14 && \
+      uv tool install --force --python cpython-3.14+gil "mistral-vibe==${VIBE_VERSION}" && \
+      chmod -R a+rX /opt/vibe /opt/uv-python && \
+      rm -f /tmp/uv-install.sh; \
+    fi
 # Toolchain installers, pinned and checksum-verified: mise (.mise.toml,
 # .tool-versions) and rustup (rust-toolchain.toml; mise's rust backend would
 # fetch the rustup script). What they install lives on the workspace PVC

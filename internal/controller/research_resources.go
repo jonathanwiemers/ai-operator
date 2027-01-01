@@ -36,6 +36,10 @@ func researchLabels(r *aiv1.AgentResearch) map[string]string {
 //     agent and writes the result to the database.
 //   - agent: "ai-runner agent-server" with the agent CLI credentials only.
 func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID string, db research.DatabaseConfig, language string) *corev1.Pod {
+	return buildResearchPodWithBroker(r, spec, runID, db, language, PodBroker{})
+}
+
+func buildResearchPodWithBroker(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID string, db research.DatabaseConfig, language string, broker PodBroker) *corev1.Pod {
 	// The controller checked the writer login before.
 	login := spec.Research.WriterSecret.WithDefaults()
 	secretKey := func(key string) *corev1.EnvVarSource {
@@ -44,6 +48,7 @@ func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID s
 		}}
 	}
 	return singleRunPod(singleRun{
+		project: spec.GitLab.Project,
 		meta: metav1.ObjectMeta{
 			Name:      naming.ResearchPod(r.Name, runID),
 			Namespace: r.Namespace,
@@ -65,12 +70,14 @@ func buildResearchPod(r *aiv1.AgentResearch, spec aiv1.AgentProjectSpec, runID s
 		},
 		timeout:  r.Spec.Timeout(),
 		language: language,
-	}, spec.Agents)
+	}, spec.Agents, broker)
 }
 
 // singleRun is what differs between the pods of a research run and a job.
 type singleRun struct {
 	meta metav1.ObjectMeta
+	// project is the GitLab project used for the agent-only broker grant.
+	project string
 	// command of the runner container.
 	command []string
 	// own and extra are the runner's environment before and after the
@@ -85,7 +92,8 @@ type singleRun struct {
 // singleRunPod is the layout of a pod that ends with its one run: a runner
 // and an agent container on emptyDirs, without git, GitLab token, workspace
 // PVC or caches.
-func singleRunPod(run singleRun, agents aiv1.AgentsSpec) *corev1.Pod {
+func singleRunPod(run singleRun, agents aiv1.AgentsSpec, broker PodBroker) *corev1.Pod {
+	broker = broker.forAgents(agents)
 	runnerEnv := append(run.own, []corev1.EnvVar{
 		{Name: "AI_STATE_DIR", Value: RunnerMountPath},
 		{Name: "AI_EXCHANGE", Value: ExchangeMountPath},
@@ -117,9 +125,21 @@ func singleRunPod(run singleRun, agents aiv1.AgentsSpec) *corev1.Pod {
 		emptyDir("runner-tmp"), emptyDir("agent-tmp"),
 		serviceAccountTokenVolume(),
 	}
+	brokerEnv := broker.agentEnv(run.project, run.meta.Namespace, run.meta.Name)
+	if broker.enabled() {
+		if run.meta.Annotations == nil {
+			run.meta.Annotations = map[string]string{}
+		}
+		if brokerEnv == nil {
+			run.meta.Annotations[AnnotationOIDCBrokerError] = "credential_issue_failed"
+		} else {
+			run.meta.Annotations[AnnotationOIDCBroker] = broker.annotation(run.project)
+		}
+	}
+	agentEnvironment := overrideEnv(agentEnv(agents, run.language), brokerEnv)
 	podSpec.Containers = []corev1.Container{
 		runnerContainer(agents, run.command, runnerEnv, runnerMounts),
-		agentContainer(agents, agentEnv(agents, run.language), agentMounts, *agents.Resources.DeepCopy()),
+		agentContainer(agents, agentEnvironment, agentMounts, *agents.Resources.DeepCopy()),
 	}
 	return &corev1.Pod{ObjectMeta: run.meta, Spec: podSpec}
 }

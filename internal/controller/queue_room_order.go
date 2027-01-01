@@ -133,8 +133,11 @@ func (r *AgentTaskReconciler) betterCandidates(ctx context.Context, task *aiv1.A
 			if client.IgnoreNotFound(err) != nil {
 				return nil, err
 			}
-			claims = append(claims, roomClaim{task: t, workspaceNode: claim.Annotations[selectedNodeAnnotation],
-				pod: buildPod(t, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project), r.PilotRead)})
+			pod := buildPodWithBroker(t, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project), r.PilotRead, r.Broker)
+			if err := brokerPodError(pod); err != nil {
+				return nil, err
+			}
+			claims = append(claims, roomClaim{task: t, workspaceNode: claim.Annotations[selectedNodeAnnotation], pod: pod})
 		}
 	}
 	byRoom := queueCmp(aiv1.RoomLess)

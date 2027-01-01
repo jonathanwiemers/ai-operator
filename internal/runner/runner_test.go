@@ -297,14 +297,27 @@ func TestThinSeries(t *testing.T) {
 }
 
 func TestScrubEnv(t *testing.T) {
-	env := scrubEnv([]string{"GITLAB_TOKEN=x", "GITLAB_COMPANION_TOKEN=c", "AI_TASK_NAME=t", "KUBERNETES_SERVICE_HOST=h", "CURSOR_API_KEY=k", "CLAUDE_CODE_OAUTH_TOKEN=o", "PATH=/bin"})
+	env := scrubEnv([]string{
+		"GITLAB_TOKEN=x", "GITLAB_COMPANION_TOKEN=c", "AI_TASK_NAME=t", "KUBERNETES_SERVICE_HOST=h",
+		"AI_OIDC_BROKER_URL=http://broker", "AI_OIDC_PROJECT=project-a", "AI_OIDC_POD_CREDENTIAL=pod-secret",
+		"AI_OIDC_ORGANIZATION_ID=org", "AI_OIDC_WORKSPACE_ID=workspace", "AI_OIDC_HELPER_STATE=/tmp/state",
+		"AI_OIDC_REFRESH_TOKEN=refresh", "AI_OIDC_CREDENTIAL_SIGNING_KEY=signing", "AI_OIDC_ENCRYPTION_KEY=encryption",
+		"CURSOR_API_KEY=k", "CLAUDE_CODE_OAUTH_TOKEN=o", "PATH=/bin",
+	})
 	joined := strings.Join(env, " ")
-	for _, gone := range []string{"GITLAB_TOKEN", "GITLAB_COMPANION_TOKEN", "AI_TASK_NAME", "KUBERNETES_SERVICE_HOST"} {
+	for _, gone := range []string{
+		"GITLAB_TOKEN", "GITLAB_COMPANION_TOKEN", "AI_TASK_NAME", "KUBERNETES_SERVICE_HOST",
+		"AI_OIDC_REFRESH_TOKEN", "AI_OIDC_CREDENTIAL_SIGNING_KEY", "AI_OIDC_ENCRYPTION_KEY",
+	} {
 		if strings.Contains(joined, gone) {
 			t.Errorf("%s must be scrubbed", gone)
 		}
 	}
-	for _, kept := range []string{"CURSOR_API_KEY=k", "CLAUDE_CODE_OAUTH_TOKEN=o", "PATH=/bin"} {
+	for _, kept := range []string{
+		"CURSOR_API_KEY=k", "CLAUDE_CODE_OAUTH_TOKEN=o", "PATH=/bin",
+		"AI_OIDC_BROKER_URL=http://broker", "AI_OIDC_PROJECT=project-a", "AI_OIDC_POD_CREDENTIAL=pod-secret",
+		"AI_OIDC_ORGANIZATION_ID=org", "AI_OIDC_WORKSPACE_ID=workspace", "AI_OIDC_HELPER_STATE=/tmp/state",
+	} {
 		if !strings.Contains(joined, kept) {
 			t.Errorf("%s must be kept", kept)
 		}
@@ -727,7 +740,7 @@ func newTestRunner(t *testing.T, tmp string, k8s client.Client, gl gitlab.API, e
 	agent := serveAgent(t, &AgentServer{Agent: &LocalAgent{
 		Workspace:  &Workspace{Dir: filepath.Join(tmp, "agent", "repo"), AuthorName: "AI Operator", AuthorEmail: "ai@example.com"},
 		Workspaces: filepath.Join(tmp, "agent"),
-		Engines:    map[aiv1.Engine]Engine{aiv1.EngineClaude: engine, aiv1.EngineClaudeAPI: engine, aiv1.EngineCursor: engine},
+		Engines:    map[aiv1.Engine]Engine{aiv1.EngineClaude: engine, aiv1.EngineClaudeAPI: engine, aiv1.EngineCursor: engine, aiv1.EngineVibe: engine},
 		Exchange:   exchange,
 	}})
 	return &Runner{

@@ -78,6 +78,9 @@ type AgentTaskReconciler struct {
 	// NodeFit turns on the node fit check at admission: set when the
 	// operator may list and watch nodes (NodeAccess).
 	NodeFit bool
+	// Broker issues agent-only OIDC pod credentials when the installation
+	// enables the central broker. Zero value leaves pods unchanged.
+	Broker PodBroker
 	// roomFallbackLogged is set once a failed fit check was logged.
 	roomFallbackLogged atomic.Bool
 	// stallChecked holds the time of each task's last stall check by UID.
@@ -195,7 +198,7 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// A pod started with other agent resources (raised after an OOM kill),
 	// companion token or service account is replaced between runs, so the next
 	// run gets them.
-	if pod != nil && !inProgress && podOutdated(pod, &task, spec, r.crossRepoLists(), r.PilotRead) {
+	if pod != nil && !inProgress && podOutdatedWithBroker(pod, &task, spec, r.crossRepoLists(), r.PilotRead, r.Broker) {
 		if busy, err := r.runInProgress(ctx, &task); err != nil {
 			return ctrl.Result{}, err
 		} else if !busy {
@@ -250,7 +253,10 @@ func (r *AgentTaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 					break
 				}
 			}
-			newPod := buildPod(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project), r.PilotRead)
+			newPod := buildPodWithBroker(&task, spec, r.DeskURL, r.crossRepoLists(), r.AgentLanguage, projectGitIdentity(&project), r.PilotRead, r.Broker)
+			if err := brokerPodError(newPod); err != nil {
+				return ctrl.Result{}, err
+			}
 			// Pilots stay outside the fit check, as outside the queue.
 			if task.Spec.Type != aiv1.TaskTypeCoordinate {
 				if ok, msg, node := r.roomCheck(ctx, &task, pvc, newPod); !ok {

@@ -162,6 +162,12 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.oidcBroker.bootstrapSecretName }}
                   key: credentialSigningKey
+            - name: AI_OIDC_BROKER_URL
+              value: {{ .Values.oidcBroker.url | default (printf "http://%s-oidc-broker.%s.svc:%v" (include "ai-operator.fullname" .) .Release.Namespace .Values.oidcBroker.port) | quote }}
+            - name: AI_OIDC_ORGANIZATION_ID
+              value: {{ .Values.oidcBroker.organizationID | quote }}
+            - name: AI_OIDC_WORKSPACE_ID
+              value: {{ .Values.oidcBroker.workspaceID | quote }}
             {{- end }}
           {{- end }}
           ports:

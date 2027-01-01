@@ -280,6 +280,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     fallbackFrom:
                       description: FallbackFrom is the limited engine this call stood
@@ -288,6 +289,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     guideVersion:
                       description: |-
@@ -471,6 +473,7 @@ spec:
                 - claude
                 - claude-api
                 - cursor
+                - vibe
                 type: string
               engineUsage:
                 description: |-
@@ -487,6 +490,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     observedAt:
                       description: ObservedAt is when the engine reported it.
@@ -574,6 +578,7 @@ spec:
                       - claude
                       - claude-api
                       - cursor
+                      - vibe
                       type: string
                     message:
                       description: Message reported by the engine.

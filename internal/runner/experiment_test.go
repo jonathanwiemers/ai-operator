@@ -141,8 +141,11 @@ func TestBashMaxOutputCharsEnv(t *testing.T) {
 		}
 	}
 	chars := int32(5000)
-	if inv := roleInvocation(aiv1.RoleSpec{BashMaxOutputChars: &chars}, "", nil, "", false); inv.BashMaxOutputChars != 5000 {
-		t.Errorf("roleInvocation drops bashMaxOutputChars: %d", inv.BashMaxOutputChars)
+	if inv := roleInvocation(aiv1.RoleSpec{Engine: aiv1.EngineClaude, BashMaxOutputChars: &chars}, "", nil, "", false); inv.BashMaxOutputChars != 5000 {
+		t.Errorf("roleInvocation drops claude bashMaxOutputChars: %d", inv.BashMaxOutputChars)
+	}
+	if inv := roleInvocation(aiv1.RoleSpec{Engine: aiv1.EngineVibe, BashMaxOutputChars: &chars}, "", nil, "", false); inv.BashMaxOutputChars != 0 {
+		t.Errorf("roleInvocation passes claude-only bashMaxOutputChars to Vibe: %d", inv.BashMaxOutputChars)
 	}
 }
 
